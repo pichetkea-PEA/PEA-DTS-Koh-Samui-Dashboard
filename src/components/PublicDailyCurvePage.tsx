@@ -233,6 +233,23 @@ export const PublicDailyCurvePage: React.FC<PublicDailyCurvePageProps> = ({
     }
   }, [availableDates, selectedDate, compareDate1, compareDate2]);
 
+  const resolveCalendarDate = (picked: string, fallback: string): string => {
+    if (!picked) return fallback || (availableDates[availableDates.length - 1] ?? '');
+    if (availableDates.length === 0 || availableDates.includes(picked)) return picked;
+    const targetMs = new Date(`${picked}T00:00:00Z`).getTime();
+    if (Number.isNaN(targetMs)) return fallback;
+    let closest = availableDates[0];
+    let bestDiff = Math.abs(new Date(`${closest}T00:00:00Z`).getTime() - targetMs);
+    for (let i = 1; i < availableDates.length; i++) {
+      const diff = Math.abs(new Date(`${availableDates[i]}T00:00:00Z`).getTime() - targetMs);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        closest = availableDates[i];
+      }
+    }
+    return closest;
+  };
+
   // Proactively ensure hourly section profiles are loaded for active dates
   useEffect(() => {
     if (selectedDate) {
@@ -727,21 +744,18 @@ export const PublicDailyCurvePage: React.FC<PublicDailyCurvePageProps> = ({
 
               <div className="h-6 w-px bg-slate-800 hidden sm:block" />
 
-              {/* 1. Date Filter */}
+              {/* 1. Calendar Date Filter */}
               <div className="flex items-center gap-1.5 bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800">
                 <Calendar className="w-3.5 h-3.5 text-cyan-400" />
                 <span className="text-xs text-slate-400 font-mono">DATE:</span>
-                <select
+                <input
+                  type="date"
                   value={selectedDate}
-                  onChange={(e) => setSelectedDate(e.target.value)}
-                  className="text-xs font-mono font-bold text-cyan-300 bg-transparent border-none outline-none cursor-pointer"
-                >
-                  {availableDates.map((d) => (
-                    <option key={d} value={d} className="bg-slate-900 text-slate-200">
-                      {d}
-                    </option>
-                  ))}
-                </select>
+                  min={availableDates[0] || undefined}
+                  max={availableDates[availableDates.length - 1] || undefined}
+                  onChange={(e) => setSelectedDate(resolveCalendarDate(e.target.value, selectedDate))}
+                  className="text-xs font-mono font-bold text-cyan-300 bg-slate-900/90 px-2 py-0.5 rounded-lg border border-cyan-500/30 outline-none focus:border-cyan-400 cursor-pointer [color-scheme:dark]"
+                />
               </div>
 
               {/* 2. Section Selector */}
@@ -1157,17 +1171,14 @@ export const PublicDailyCurvePage: React.FC<PublicDailyCurvePageProps> = ({
               >
                 <Calendar className={`w-3.5 h-3.5 ${themeColors.date1.badgeText}`} />
                 <span className={`text-[11px] ${themeColors.date1.badgeText} font-mono font-bold`}>DATE 1:</span>
-                <select
+                <input
+                  type="date"
                   value={compareDate1}
-                  onChange={(e) => setCompareDate1(e.target.value)}
-                  className={`text-xs font-mono font-bold ${themeColors.date1.badgeText} bg-transparent border-none outline-none cursor-pointer`}
-                >
-                  {availableDates.map((d) => (
-                    <option key={d} value={d} className="bg-slate-900 text-slate-200">
-                      {d}
-                    </option>
-                  ))}
-                </select>
+                  min={availableDates[0] || undefined}
+                  max={availableDates[availableDates.length - 1] || undefined}
+                  onChange={(e) => setCompareDate1(resolveCalendarDate(e.target.value, compareDate1))}
+                  className={`text-xs font-mono font-bold ${themeColors.date1.badgeText} bg-slate-900/90 px-2 py-0.5 rounded-lg border border-slate-700/70 outline-none focus:border-cyan-400 cursor-pointer [color-scheme:dark]`}
+                />
               </div>
 
               {/* Swap Button */}
@@ -1186,17 +1197,14 @@ export const PublicDailyCurvePage: React.FC<PublicDailyCurvePageProps> = ({
               >
                 <Calendar className={`w-3.5 h-3.5 ${themeColors.date2.badgeText}`} />
                 <span className={`text-[11px] ${themeColors.date2.badgeText} font-mono font-bold`}>DATE 2:</span>
-                <select
+                <input
+                  type="date"
                   value={compareDate2}
-                  onChange={(e) => setCompareDate2(e.target.value)}
-                  className={`text-xs font-mono font-bold ${themeColors.date2.badgeText} bg-transparent border-none outline-none cursor-pointer`}
-                >
-                  {availableDates.map((d) => (
-                    <option key={d} value={d} className="bg-slate-900 text-slate-200">
-                      {d}
-                    </option>
-                  ))}
-                </select>
+                  min={availableDates[0] || undefined}
+                  max={availableDates[availableDates.length - 1] || undefined}
+                  onChange={(e) => setCompareDate2(resolveCalendarDate(e.target.value, compareDate2))}
+                  className={`text-xs font-mono font-bold ${themeColors.date2.badgeText} bg-slate-900/90 px-2 py-0.5 rounded-lg border border-slate-700/70 outline-none focus:border-cyan-400 cursor-pointer [color-scheme:dark]`}
+                />
               </div>
 
               {/* Section Selector */}

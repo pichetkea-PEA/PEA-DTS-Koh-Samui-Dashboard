@@ -346,6 +346,23 @@ export const PublicHeatMapPage: React.FC<PublicHeatMapPageProps> = ({
     }
   }, [selectedDateFilter, availableDates, selectedDate]);
 
+  const resolveCalendarDate = (picked: string, fallback: string): string => {
+    if (!picked) return fallback || (availableDates[availableDates.length - 1] ?? '');
+    if (availableDates.length === 0 || availableDates.includes(picked)) return picked;
+    const targetMs = new Date(`${picked}T00:00:00Z`).getTime();
+    if (Number.isNaN(targetMs)) return fallback;
+    let closest = availableDates[0];
+    let bestDiff = Math.abs(new Date(`${closest}T00:00:00Z`).getTime() - targetMs);
+    for (let i = 1; i < availableDates.length; i++) {
+      const diff = Math.abs(new Date(`${availableDates[i]}T00:00:00Z`).getTime() - targetMs);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        closest = availableDates[i];
+      }
+    }
+    return closest;
+  };
+
   // Load records for the selected date from Panel 1 ("Daily peak temperature database")
   const dailyRecords = useMemo(() => {
     if (!selectedDate) return [];
@@ -1194,21 +1211,18 @@ export const PublicHeatMapPage: React.FC<PublicHeatMapPageProps> = ({
               [2.1] DAILY MAXIMUM HEAT MAP CHART
             </span>
 
-            {/* Interactive Date Selector directly accessible in Minimized & Embed Mode */}
-            <div className="flex items-center gap-1.5 bg-slate-950 px-2.5 py-1 rounded-lg border border-cyan-500/30">
+            {/* Interactive Calendar Date Selector directly accessible in Minimized & Embed Mode */}
+            <div className="flex items-center gap-1.5 bg-slate-950 px-2.5 py-1 rounded-xl border border-cyan-500/30">
               <Calendar className="w-3.5 h-3.5 text-cyan-400" />
               <span className="text-[11px] text-slate-400 font-mono">DATE:</span>
-              <select
+              <input
+                type="date"
                 value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-                className="text-xs font-mono font-bold text-cyan-300 bg-transparent border-none outline-none cursor-pointer"
-              >
-                {availableDates.map((d) => (
-                  <option key={d} value={d} className="bg-slate-900 text-slate-200">
-                    {d}
-                  </option>
-                ))}
-              </select>
+                min={availableDates[0] || undefined}
+                max={availableDates[availableDates.length - 1] || undefined}
+                onChange={(e) => setSelectedDate(resolveCalendarDate(e.target.value, selectedDate))}
+                className="text-xs font-mono font-bold text-cyan-300 bg-slate-900/90 px-2 py-0.5 rounded-lg border border-cyan-500/30 outline-none focus:border-cyan-400 cursor-pointer [color-scheme:dark]"
+              />
             </div>
 
             <span className="px-2 py-0.5 rounded-md bg-rose-950/50 border border-rose-500/30 text-rose-300 font-bold">
@@ -1254,21 +1268,18 @@ export const PublicHeatMapPage: React.FC<PublicHeatMapPageProps> = ({
 
             <div className="h-6 w-px bg-slate-800 hidden sm:block" />
 
-            {/* Date Selector */}
+            {/* Calendar Date Selector */}
             <div className="flex items-center gap-1.5 bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800">
               <Calendar className="w-3.5 h-3.5 text-cyan-400" />
               <span className="text-xs text-slate-400 font-mono">DATE:</span>
-              <select
+              <input
+                type="date"
                 value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-                className="text-xs font-mono font-bold text-cyan-300 bg-transparent border-none outline-none cursor-pointer"
-              >
-                {availableDates.map((d) => (
-                  <option key={d} value={d} className="bg-slate-900 text-slate-200">
-                    {d}
-                  </option>
-                ))}
-              </select>
+                min={availableDates[0] || undefined}
+                max={availableDates[availableDates.length - 1] || undefined}
+                onChange={(e) => setSelectedDate(resolveCalendarDate(e.target.value, selectedDate))}
+                className="text-xs font-mono font-bold text-cyan-300 bg-slate-900/90 px-2 py-0.5 rounded-lg border border-cyan-500/30 outline-none focus:border-cyan-400 cursor-pointer [color-scheme:dark]"
+              />
             </div>
 
             {/* Section Category Filter: All / Submarine / Land */}
