@@ -116,7 +116,6 @@ export const PublicElectricalLoadingScreen: React.FC<PublicElectricalLoadingScre
   }, []);
 
   const roundedPct = Math.min(100, Math.max(0, Math.round(displayProgress)));
-  const energizedCells = Math.round((roundedPct / 100) * 25);
 
   // Per-folder charging progress (0..100% each, smoothly sequential across Folder 1 -> Folder 5)
   const folder1Pct =
@@ -342,39 +341,6 @@ export const PublicElectricalLoadingScreen: React.FC<PublicElectricalLoadingScre
           <p className="text-xs text-slate-400">
             Downloading, saving, and synchronizing the latest database files across all 5 shared Google Drive folders for Heat Map (2.1), Daily Curve (2.2), 3D Surface (2.3), Yearly Comparison (2.4), Temp Stats (2.5), and Power Statistics (2.6)
           </p>
-        </div>
-
-        {/* 25-Cell Segmented High-Voltage Capacitor Charging Bar */}
-        <div className="w-full max-w-4xl mt-4 bg-slate-900/90 border border-slate-800 rounded-2xl p-3 shadow-[0_0_30px_rgba(6,182,212,0.08)]">
-          <div className="flex items-center justify-between text-xs font-mono tabular-nums mb-2">
-            <span className="text-slate-400 font-semibold">
-              5-SHARED-FOLDER CAPACITOR BANK SYNCHRONIZATION
-            </span>
-            <span className="text-cyan-300 font-bold">
-              {roundedPct}% ({energizedCells}/25 CELLS ENERGIZED)
-            </span>
-          </div>
-          <div className="grid grid-cols-[repeat(25,minmax(0,1fr))] gap-1 h-3.5">
-            {Array.from({ length: 25 }).map((_, i) => {
-              const isLit = i < energizedCells;
-              const isHigh = i >= 17;
-              const isMid = i >= 9 && i < 17;
-              return (
-                <div
-                  key={i}
-                  className={`rounded-sm transition-all duration-150 ${
-                    isLit
-                      ? isHigh
-                        ? 'bg-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.65)]'
-                        : isMid
-                          ? 'bg-blue-400 shadow-[0_0_10px_rgba(96,165,250,0.55)]'
-                          : 'bg-cyan-400 shadow-[0_0_10px_rgba(34,211,238,0.55)]'
-                      : 'bg-slate-800/70'
-                  }`}
-                />
-              );
-            })}
-          </div>
         </div>
 
         {/* 5 Shared Folder Conduits (Folder 1 to Folder 5) */}
