@@ -2505,20 +2505,24 @@ export default function App() {
 
   const isPublicView = needsAuth || adminViewMode === 'public';
 
-  const [isRefreshingPublicData, setIsRefreshingPublicData] = useState(false);
+  const [isRefreshingPublicData, setIsRefreshingPublicData] = useState(true);
   const [refreshProgress, setRefreshProgress] = useState<number>(0);
   const [showPublicChargingScreen, setShowPublicChargingScreen] = useState<boolean>(() => !isEmbedHeatmap);
   const [publicSyncStatusText, setPublicSyncStatusText] = useState<string>(
-    'Initializing 115 kV Submarine Cable Telemetry Grid...'
+    'Starting full 5-folder Save & Synchronize process to load latest databases...'
   );
   const [isInitialPublicSyncComplete, setIsInitialPublicSyncComplete] = useState<boolean>(false);
 
-  // Automatic backdoor sync from all 5 shared Google Drive folders on initial web app launch
-  // All initial data loading finishes inside PublicElectricalLoadingScreen before entering the Public Dashboard
+  // Automatic full 5-folder Save & Synchronize on initial web app launch (same process as "REFRESH 5 DB FOLDERS")
+  // All 5 folders + Sector 2.6 sync finish inside PublicElectricalLoadingScreen before entering the Public Dashboard
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      setIsRefreshingPublicData(true);
       setRefreshProgress(0);
+      setPublicSyncStatusText(
+        'Starting full 5-folder Save & Synchronize process to fetch latest database files...'
+      );
       try {
         const res = await syncAllPublicSharedTargetFolders(
           accessToken || undefined,
@@ -2528,14 +2532,15 @@ export default function App() {
             if (statusText) {
               setPublicSyncStatusText(statusText);
             }
-          }
+          },
+          { forceFullSaveSync: true }
         );
         if (!cancelled) {
           setDbConfig(getOrgDatabaseConfig());
           setRefreshProgress(100);
           setPublicSyncStatusText(
             res.success
-              ? 'All 5 Shared Telemetry Folders Verified & Synchronized (100%)'
+              ? 'All 5 Shared Database Folders Saved & Synchronized (100%)'
               : res.message || 'Telemetry Grid Ready'
           );
         }

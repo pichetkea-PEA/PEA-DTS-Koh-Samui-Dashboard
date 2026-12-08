@@ -38,6 +38,16 @@ export const PublicElectricalLoadingScreen: React.FC<PublicElectricalLoadingScre
   const [isFadingOut, setIsFadingOut] = useState<boolean>(false);
   const startTimeRef = useRef<number>(Date.now());
   const hasTriggeredCompleteRef = useRef<boolean>(false);
+  const syncProgressRef = useRef<number>(syncProgress);
+  const isSyncCompleteRef = useRef<boolean>(isSyncComplete);
+
+  useEffect(() => {
+    syncProgressRef.current = syncProgress;
+  }, [syncProgress]);
+
+  useEffect(() => {
+    isSyncCompleteRef.current = isSyncComplete;
+  }, [isSyncComplete]);
 
   const p1Info = getPanel1SourceInfo();
   const p2Info = getPanel2SourceInfo();
@@ -54,7 +64,7 @@ export const PublicElectricalLoadingScreen: React.FC<PublicElectricalLoadingScre
     }, 420);
   };
 
-  // Drive smooth 0 -> 100% electrical charging curve and elapsed clock in a single 100ms timer
+  // Drive smooth 0 -> 100% electrical charging curve aligned with real 5-folder Save & Sync progress
   useEffect(() => {
     let finishTimeout: ReturnType<typeof setTimeout> | null = null;
 
@@ -62,22 +72,28 @@ export const PublicElectricalLoadingScreen: React.FC<PublicElectricalLoadingScre
       const elapsedMs = Date.now() - startTimeRef.current;
       setElapsedSec(elapsedMs / 1000);
 
+      const curSyncProgress = syncProgressRef.current;
+      const curIsComplete = isSyncCompleteRef.current;
+
       setDisplayProgress((prev) => {
-        const canComplete = isSyncComplete || syncProgress >= 100 || elapsedMs >= 3800;
+        // Wait until the full 5-folder Save & Synchronize finishes (safety ceiling: 240s)
+        const canComplete = curIsComplete || elapsedMs >= 240000;
 
         if (prev >= 100 && canComplete) {
           clearInterval(timer);
           return 100;
         }
 
+        // Smoothly follow actual syncProgress (allow only a gentle +3% buffer within the active step so progress stays accurate)
+        const activeCeiling = Math.min(98, curSyncProgress + 3);
         const targetFromSync = canComplete
           ? 100
-          : Math.min(96, Math.max(syncProgress, prev + 2.2));
+          : Math.max(curSyncProgress, Math.min(activeCeiling, prev + 0.8));
 
         const gap = Math.max(0, targetFromSync - prev);
         const step = canComplete
-          ? Math.max(9.5, gap * 0.55)
-          : Math.max(1.8, Math.min(7.5, gap * 0.42 + 1.2));
+          ? Math.max(10, gap * 0.55)
+          : Math.max(0.4, Math.min(5.0, gap * 0.35 + 0.25));
 
         const next = Math.min(targetFromSync, prev + step);
 
@@ -85,7 +101,7 @@ export const PublicElectricalLoadingScreen: React.FC<PublicElectricalLoadingScre
           clearInterval(timer);
           finishTimeout = setTimeout(() => {
             triggerCompleteTransition();
-          }, 220);
+          }, 260);
           return 100;
         }
 
@@ -97,7 +113,7 @@ export const PublicElectricalLoadingScreen: React.FC<PublicElectricalLoadingScre
       clearInterval(timer);
       if (finishTimeout) clearTimeout(finishTimeout);
     };
-  }, [syncProgress, isSyncComplete]);
+  }, []);
 
   const roundedPct = Math.min(100, Math.max(0, Math.round(displayProgress)));
   const energizedCells = Math.round((roundedPct / 100) * 25);
@@ -132,43 +148,48 @@ export const PublicElectricalLoadingScreen: React.FC<PublicElectricalLoadingScre
         ? 0
         : Math.min(100, Math.max(0, Math.round(((displayProgress - 80) / 20) * 100)));
 
-  // Calculate clear Estimated Time Remaining (seconds) so user always knows how long to wait
-  const totalEstimatedDurationSec = 2.6;
-  const remainingFraction = Math.max(0, (100 - displayProgress) / 100);
+  // Dynamically estimate remaining time from live sync rate once meaningful progress starts
   const estRemainingSec =
     roundedPct >= 100
       ? 0
-      : Math.max(0.1, Number((remainingFraction * totalEstimatedDurationSec).toFixed(1)));
+      : displayProgress >= 8 && elapsedSec > 1.2
+        ? Math.max(
+            0.5,
+            Number(
+              (((100 - displayProgress) / Math.max(1.2, displayProgress / elapsedSec))).toFixed(1)
+            )
+          )
+        : null;
 
   const activeFolderStep =
     roundedPct >= 100
-      ? 'ALL 5 SHARED FOLDERS VERIFIED & SYNCHRONIZED (5 / 5)'
-      : syncProgress < 10
-        ? 'AUTO-SCANNING 5 SHARED GOOGLE DRIVE FOLDERS FOR NEWER FILES / VERSIONS'
+      ? 'ALL 5 SHARED FOLDERS SAVED & SYNCHRONIZED (5 / 5)'
+      : syncProgress < 8
+        ? 'STEP 0/6 · SCANNING ALL 5 SHARED GOOGLE DRIVE FOLDERS'
         : folder1Pct < 100
-          ? 'FOLDER 1 OF 5 · CHECKING & LOADING DAILY PEAK TEMP DB'
+          ? 'FOLDER 1 OF 5 · DOWNLOADING & SAVING DAILY PEAK TEMP DB'
           : folder2Pct < 100
-            ? 'FOLDER 2 OF 5 · CHECKING & LOADING 4-CIRCUIT POWER DB'
+            ? 'FOLDER 2 OF 5 · DOWNLOADING & SAVING 4-CIRCUIT POWER DB'
             : folder3Pct < 100
-              ? 'FOLDER 3 OF 5 · CHECKING & LOADING 24-HR SECTION PROFILE DB'
+              ? 'FOLDER 3 OF 5 · DOWNLOADING & SAVING 24-HR SECTION PROFILE DB'
               : folder4Pct < 100
-                ? 'FOLDER 4 OF 5 · CHECKING & LOADING OPERATION CONDITION DB (2.6 CHART 1)'
-                : 'FOLDER 5 OF 5 · CHECKING & LOADING 30-MIN LOAD CURVE DB (2.6 CHART 2)';
+                ? 'FOLDER 4 OF 5 · DOWNLOADING & SAVING OPERATION CONDITION DB (2.6 CHART 1)'
+                : 'FOLDER 5 OF 5 · DOWNLOADING & SAVING 30-MIN LOAD CURVE DB (2.6 CHART 2)';
 
   const dynamicStatusHeadline =
     roundedPct >= 100
-      ? 'All 5 Shared Google Drive Telemetry Folders Verified & Auto-Selected (100%)'
+      ? 'All 5 Shared Google Drive Databases Saved & Synchronized Across Panels 2.1–2.6 (100%)'
       : syncStatusText
         ? syncStatusText
         : folder1Pct < 100
-          ? 'Checking Shared Folder 1/5: Daily Peak Fiber & Conductor Temp (19 Sections)...'
+          ? 'Downloading & Saving Shared Folder 1/5: Daily Peak Fiber & Conductor Temp (19 Sections)...'
           : folder2Pct < 100
-            ? 'Checking Shared Folder 2/5: 4-Circuit Submarine Power Load (115kV & 33kV)...'
+            ? 'Downloading & Saving Shared Folder 2/5: 4-Circuit Submarine Power Load (115kV & 33kV)...'
             : folder3Pct < 100
-              ? 'Checking Shared Folder 3/5: 24-Hour Section Daily Profile & Ckt #3 MW...'
+              ? 'Downloading & Saving Shared Folder 3/5: 24-Hour Section Daily Profile & Ckt #3 MW...'
               : folder4Pct < 100
-                ? 'Checking Shared Folder 4/5: Operation Condition Database (4 Sheets)...'
-                : 'Checking Shared Folder 5/5: 30-Min Load Curve Database (48 Half-Hr Slots)...';
+                ? 'Downloading & Saving Shared Folder 4/5: Operation Condition Database (4 Sheets)...'
+                : 'Downloading & Saving Shared Folder 5/5: 30-Min Load Curve Database (48 Half-Hr Slots)...';
 
   const radius = 86;
   const circumference = 2 * Math.PI * radius;
@@ -194,13 +215,13 @@ export const PublicElectricalLoadingScreen: React.FC<PublicElectricalLoadingScre
               115 kV Khanom – Koh Samui Submarine Cable System
             </div>
             <h1 className="text-base sm:text-lg font-bold text-white tracking-tight">
-              Public Telemetry Grid · 5-Shared-Folder Auto-Version Check &amp; Charging Sequence
+              Public Telemetry Grid · Full 5-Folder Database Save &amp; Sync Sequence
             </h1>
           </div>
         </div>
         <div className="px-3 py-1 rounded-xl bg-emerald-950/70 border border-emerald-500/40 text-[11px] font-mono text-emerald-300 font-bold flex items-center gap-1.5">
           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-          <span>Auto-Selects Newest File Version Across All 5 Shared Folders</span>
+          <span>Full Refresh &amp; Save Sync Active on Launch</span>
         </div>
       </div>
 
@@ -286,7 +307,11 @@ export const PublicElectricalLoadingScreen: React.FC<PublicElectricalLoadingScre
               <span className="text-2xl text-cyan-400">%</span>
             </div>
             <div className="mt-1.5 text-[11px] font-mono tabular-nums text-cyan-300/90 font-semibold">
-              {roundedPct >= 100 ? 'Complete · Launching' : `Est. ~${estRemainingSec.toFixed(1)}s left`}
+              {roundedPct >= 100
+                ? 'Complete · Launching'
+                : estRemainingSec !== null
+                  ? `Est. ~${estRemainingSec.toFixed(1)}s left`
+                  : 'Syncing live DB...'}
             </div>
           </div>
         </div>
@@ -306,14 +331,16 @@ export const PublicElectricalLoadingScreen: React.FC<PublicElectricalLoadingScre
               <Clock className="w-3.5 h-3.5 text-amber-400" />
               {roundedPct >= 100
                 ? 'EST. WAIT: 0.0s (COMPLETE)'
-                : `EST. TIME REMAINING: ~${estRemainingSec.toFixed(1)}s`}
+                : estRemainingSec !== null
+                  ? `EST. TIME REMAINING: ~${estRemainingSec.toFixed(1)}s`
+                  : 'SYNCING LATEST DATABASES...'}
             </span>
             <span aria-hidden="true" className="text-slate-600">·</span>
             <span className="text-slate-400">ELAPSED: {elapsedSec.toFixed(1)}s</span>
           </div>
 
           <p className="text-xs text-slate-400">
-            Automatically scanning all 5 shared Google Drive folders and selecting the newest database file version for Heat Map (2.1), Daily Curve (2.2), 3D Surface (2.3), Yearly Comparison (2.4), Temp Stats (2.5), and Power Statistics (2.6)
+            Downloading, saving, and synchronizing the latest database files across all 5 shared Google Drive folders for Heat Map (2.1), Daily Curve (2.2), 3D Surface (2.3), Yearly Comparison (2.4), Temp Stats (2.5), and Power Statistics (2.6)
           </p>
         </div>
 
