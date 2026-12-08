@@ -2563,15 +2563,20 @@ export default function App() {
     if (isRefreshingPublicData || showPublicChargingScreen) return;
     setIsRefreshingPublicData(true);
     setRefreshProgress(0);
+    setPublicSyncStatusText('Starting full 5-folder Save & Synchronize process across all Public Panels (2.1–2.6)...');
     try {
-      const res = await syncAllPublicSharedTargetFolders(accessToken || undefined, (pct, statusText) => {
-        setRefreshProgress(Math.min(100, Math.max(0, Math.round(pct))));
-        if (statusText) {
-          setPublicSyncStatusText(statusText);
-        }
-      });
+      const res = await syncAllPublicSharedTargetFolders(
+        accessToken || undefined,
+        (pct, statusText) => {
+          setRefreshProgress(Math.min(100, Math.max(0, Math.round(pct))));
+          if (statusText) {
+            setPublicSyncStatusText(statusText);
+          }
+        },
+        { forceFullSaveSync: true }
+      );
+      setDbConfig(getOrgDatabaseConfig());
       if (res.success) {
-        setDbConfig(getOrgDatabaseConfig());
         showNotification('success', res.message);
       } else {
         showNotification('error', res.message);

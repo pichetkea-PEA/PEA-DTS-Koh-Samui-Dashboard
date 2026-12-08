@@ -183,7 +183,7 @@ export const PublicDataSettingPage: React.FC<PublicDataSettingPageProps> = ({
     setStatusP1(null);
     try {
       const preferredFmt = trimmed.toLowerCase().endsWith('.csv') ? 'csv' : 'xlsx';
-      const fetched = await fetchRemoteDatabaseFile(trimmed, preferredFmt);
+      const fetched = await fetchRemoteDatabaseFile(trimmed, preferredFmt, undefined, true);
       if (fetched.success && fetched.buffer) {
         const res = await saveUploadedOrgDatabase(fetched.buffer, fetched.fileName);
         if (res.success && res.config.totalRecords > 0) {
@@ -300,7 +300,7 @@ export const PublicDataSettingPage: React.FC<PublicDataSettingPageProps> = ({
     setStatusP2(null);
     try {
       const preferredFmt = trimmed.toLowerCase().endsWith('.xlsx') ? 'xlsx' : 'csv';
-      const fetched = await fetchRemoteDatabaseFile(trimmed, preferredFmt);
+      const fetched = await fetchRemoteDatabaseFile(trimmed, preferredFmt, undefined, true);
       if (fetched.success && fetched.buffer) {
         const res = await saveUploadedPowerDatabase(fetched.buffer, fetched.fileName);
         if (res.success && res.count > 0) {
@@ -428,7 +428,7 @@ export const PublicDataSettingPage: React.FC<PublicDataSettingPageProps> = ({
       }
 
       const preferredFmt = trimmed.toLowerCase().endsWith('.csv') ? 'csv' : 'xlsx';
-      const fetched = await fetchRemoteDatabaseFile(trimmed, preferredFmt);
+      const fetched = await fetchRemoteDatabaseFile(trimmed, preferredFmt, undefined, true);
       if (!fetched.success || !fetched.buffer) {
         throw new Error(fetched.error || 'Could not download file from shared Google Drive link.');
       }
@@ -535,7 +535,7 @@ export const PublicDataSettingPage: React.FC<PublicDataSettingPageProps> = ({
     setIsLoadingP4(true);
     setStatusP4(null);
     try {
-      const fetched = await fetchRemoteDatabaseFile(trimmed, 'xlsx');
+      const fetched = await fetchRemoteDatabaseFile(trimmed, 'xlsx', undefined, true);
       if (fetched.success && fetched.buffer) {
         const res = await saveUploadedPage26OpCondDatabase(fetched.buffer, fetched.fileName);
         if (res.success && res.count > 0) {
@@ -650,7 +650,7 @@ export const PublicDataSettingPage: React.FC<PublicDataSettingPageProps> = ({
     setIsLoadingP5(true);
     setStatusP5(null);
     try {
-      const fetched = await fetchRemoteDatabaseFile(trimmed, 'xlsx');
+      const fetched = await fetchRemoteDatabaseFile(trimmed, 'xlsx', undefined, true);
       if (fetched.success && fetched.buffer) {
         const res = await saveUploadedPage26LoadCurveDatabase(fetched.buffer, fetched.fileName);
         if (res.success && res.count > 0) {
@@ -787,7 +787,7 @@ export const PublicDataSettingPage: React.FC<PublicDataSettingPageProps> = ({
       else failedPanels.push('2.5 30-Min Load Curve DB');
     }
 
-    await saveAllCurrentPanelsAsDefaultDataSource();
+    await saveAllCurrentPanelsAsDefaultDataSource(true);
     setIsSavingAll(false);
 
     if (failedPanels.length > 0) {

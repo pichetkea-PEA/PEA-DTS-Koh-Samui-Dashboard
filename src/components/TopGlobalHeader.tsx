@@ -161,7 +161,7 @@ export const TopGlobalHeader: React.FC<TopGlobalHeaderProps> = ({
                 type="button"
                 onClick={onRefreshPublicData}
                 disabled={isRefreshingPublicData}
-                title="Scan all 5 Shared Google Drive folders and automatically load any newer version or newly uploaded database file"
+                title="Fetch latest files from all 5 Shared Google Drive folders, save each database, and synchronize across Public Panels (2.1–2.6)"
                 className={`relative overflow-hidden inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 ${
                   isMobileView ? 'min-w-[104px]' : 'min-w-[135px] sm:min-w-[175px]'
                 } text-xs font-bold font-mono text-emerald-100 bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 hover:from-emerald-500 hover:to-cyan-500 active:from-emerald-700 active:to-cyan-700 disabled:opacity-95 rounded-xl shadow-[0_0_18px_rgba(16,185,129,0.35)] border border-emerald-400/50 transition-all cursor-pointer`}
@@ -191,7 +191,7 @@ export const TopGlobalHeader: React.FC<TopGlobalHeaderProps> = ({
                   <>
                     <span className="relative z-10 hidden sm:inline">
                       {isRefreshingPublicData
-                        ? `SYNCING ${currentFolderStep} · ${clampedPct}%`
+                        ? `SAVE & SYNC ${currentFolderStep} · ${clampedPct}%`
                         : 'REFRESH 5 DB FOLDERS'}
                     </span>
                     <span className="relative z-10 sm:hidden">
@@ -310,10 +310,10 @@ export const TopGlobalHeader: React.FC<TopGlobalHeaderProps> = ({
             <div className="flex items-center gap-2 text-emerald-300 font-bold">
               <Database className="w-3.5 h-3.5 text-emerald-400 animate-pulse shrink-0" />
               <span>
-                5-SHARED-FOLDER AUTO-VERSION CHECK &amp; SYNC ({currentFolderStep}):
+                5-FOLDER SAVE &amp; SYNCHRONIZE ({currentFolderStep}):
               </span>
               <span className="text-cyan-200 font-semibold truncate max-w-xl">
-                {refreshStatusText || 'Scanning 5 shared Google Drive folders for newer file versions...'}
+                {refreshStatusText || 'Fetching, parsing, and synchronizing all 5 Shared Google Drive folders across Panels 2.1–2.6...'}
               </span>
             </div>
             <div className="flex items-center gap-2">

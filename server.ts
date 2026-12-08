@@ -2755,24 +2755,25 @@ app.post('/api/public-default-databases', (req, res) => {
         // ignore parse error
       }
     }
+    const forceOverwrite = Boolean(incoming.force);
     if (incoming.panel1 !== undefined) {
       const curLatest = current.panel1?.info?.dateRange?.latestDate || '';
       const incLatest = incoming.panel1?.info?.dateRange?.latestDate || '';
-      if (!curLatest || incLatest >= curLatest || incoming.panel1?.info?.sourceType === 'local_file') {
+      if (forceOverwrite || !curLatest || incLatest >= curLatest || incoming.panel1?.info?.sourceType === 'local_file') {
         current.panel1 = incoming.panel1;
       }
     }
     if (incoming.panel2 !== undefined) {
       const curLatest = current.panel2?.info?.dateRange?.latestDate || '';
       const incLatest = incoming.panel2?.info?.dateRange?.latestDate || '';
-      if (!curLatest || incLatest >= curLatest || incoming.panel2?.info?.sourceType === 'local_file') {
+      if (forceOverwrite || !curLatest || incLatest >= curLatest || incoming.panel2?.info?.sourceType === 'local_file') {
         current.panel2 = incoming.panel2;
       }
     }
     if (incoming.panel3 !== undefined) {
       const curLatest = current.panel3?.info?.dateRange?.latestDate || '';
       const incLatest = incoming.panel3?.info?.dateRange?.latestDate || '';
-      if (!curLatest || incLatest >= curLatest || incoming.panel3?.info?.sourceType === 'local_file') {
+      if (forceOverwrite || !curLatest || incLatest >= curLatest || incoming.panel3?.info?.sourceType === 'local_file') {
         current.panel3 = {
           ...(current.panel3 || {}),
           ...incoming.panel3,
@@ -2887,9 +2888,11 @@ app.get('/api/section-daily-profile', (req, res) => {
 app.get('/api/fetch-shared-section-profiles', async (req, res) => {
   try {
     const forceRefresh = req.query.refresh === '1' || req.query.force === '1';
+    const forceDl = req.query.force === '1';
     if (forceRefresh) {
       await scanAndSyncThreePublicSharedFolders({
         panel3Url: req.query.url ? String(req.query.url) : undefined,
+        forceDownload: forceDl,
       }).catch(() => null);
     }
 
@@ -3453,7 +3456,8 @@ app.get('/api/fetch-shared-database', async (req, res) => {
         });
       }
 
-      const buffer = await downloadDriveFileWithCache(scannedMeta, authHeader);
+      const forceDl = String(req.query.force || '') === '1';
+      const buffer = await downloadDriveFileWithCache(scannedMeta, authHeader, forceDl);
       const contentType = scannedMeta.fileName.toLowerCase().endsWith('.csv')
         ? 'text/csv'
         : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
