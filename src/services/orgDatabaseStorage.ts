@@ -1000,19 +1000,30 @@ export function getPage26LoadCurveDataset(): Page26LoadCurveDataset {
 export function getPanel4SourceInfo(): DataPanelSourceInfo {
   initFromStorage();
   if (memoryPanel4Info) return memoryPanel4Info;
-  const ds = getPage26OpCondDataset();
+  const ds = memoryPage26OpCondDataset;
+  if (ds?.dates?.length) {
+    return {
+      sourceType: 'googledrive',
+      name: ds.fileName || 'Power_Operating_Condition_Database.xlsx',
+      remoteUrl: ds.folderUrl || 'https://drive.google.com/drive/folders/1xGm5ZH9mkNQhTAuXmmBCsCnORL0un4nE?usp=sharing',
+      updatedAt: ds.updatedAt || new Date().toISOString(),
+      totalDates: ds.totalDates || ds.dates.length,
+      dateRange: ds.dateRange || {
+        firstDate: ds.dates[0] || '',
+        latestDate: ds.dates[ds.dates.length - 1] || '',
+      },
+      recordCount: (ds.totalDates || ds.dates.length) * 4,
+      fileId: ds.fileId,
+    };
+  }
   return {
-    sourceType: 'googledrive',
-    name: ds.fileName || 'Power_Operating_Condition_Database_Updated_2026-10-31_to_2026-11-07.xlsx',
-    remoteUrl: ds.folderUrl || 'https://drive.google.com/drive/folders/1xGm5ZH9mkNQhTAuXmmBCsCnORL0un4nE?usp=sharing',
-    updatedAt: ds.updatedAt || new Date().toISOString(),
-    totalDates: ds.totalDates || ds.dates.length,
-    dateRange: ds.dateRange || {
-      firstDate: ds.dates[0] || '2021-11-28',
-      latestDate: ds.dates[ds.dates.length - 1] || '2026-11-07',
-    },
-    recordCount: (ds.totalDates || ds.dates.length) * 4,
-    fileId: ds.fileId,
+    sourceType: 'default',
+    name: 'Operation Condition DB (4 Sheets)',
+    remoteUrl: 'https://drive.google.com/drive/folders/1xGm5ZH9mkNQhTAuXmmBCsCnORL0un4nE?usp=sharing',
+    updatedAt: '',
+    totalDates: 0,
+    dateRange: { firstDate: '', latestDate: '' },
+    recordCount: 0,
   };
 }
 
@@ -1027,19 +1038,30 @@ export function savePanel4SourceInfo(info: DataPanelSourceInfo) {
 export function getPanel5SourceInfo(): DataPanelSourceInfo {
   initFromStorage();
   if (memoryPanel5Info) return memoryPanel5Info;
-  const ds = getPage26LoadCurveDataset();
+  const ds = memoryPage26LoadCurveDataset;
+  if (ds?.dates?.length) {
+    return {
+      sourceType: 'googledrive',
+      name: ds.fileName || 'Hourly_Load_Curve_Database.xlsx',
+      remoteUrl: ds.folderUrl || 'https://drive.google.com/drive/folders/1OCCulyWoTU5hnRltkH9J7ZcsNdXDbCeo?usp=sharing',
+      updatedAt: ds.updatedAt || new Date().toISOString(),
+      totalDates: ds.totalDates || ds.dates.length,
+      dateRange: ds.dateRange || {
+        firstDate: ds.dates[0] || '',
+        latestDate: ds.dates[ds.dates.length - 1] || '',
+      },
+      recordCount: (ds.totalDates || ds.dates.length) * 48,
+      fileId: ds.fileId,
+    };
+  }
   return {
-    sourceType: 'googledrive',
-    name: ds.fileName || 'Hourly_Load_Curve_Database_Updated_2026-10-31_to_2026-11-07.xlsx',
-    remoteUrl: ds.folderUrl || 'https://drive.google.com/drive/folders/1OCCulyWoTU5hnRltkH9J7ZcsNdXDbCeo?usp=sharing',
-    updatedAt: ds.updatedAt || new Date().toISOString(),
-    totalDates: ds.totalDates || ds.dates.length,
-    dateRange: ds.dateRange || {
-      firstDate: ds.dates[0] || '2021-11-28',
-      latestDate: ds.dates[ds.dates.length - 1] || '2026-11-07',
-    },
-    recordCount: (ds.totalDates || ds.dates.length) * 48,
-    fileId: ds.fileId,
+    sourceType: 'default',
+    name: '30-Min Load Curve DB (48 Slots)',
+    remoteUrl: 'https://drive.google.com/drive/folders/1OCCulyWoTU5hnRltkH9J7ZcsNdXDbCeo?usp=sharing',
+    updatedAt: '',
+    totalDates: 0,
+    dateRange: { firstDate: '', latestDate: '' },
+    recordCount: 0,
   };
 }
 
@@ -1197,13 +1219,31 @@ async function idbSet(key: string, val: any): Promise<void> {
   const db = await openDefaultIdb();
   if (!db) return;
   return new Promise((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    const timer = setTimeout(done, 2000);
     try {
       const tx = db.transaction(IDB_STORE, 'readwrite');
       tx.objectStore(IDB_STORE).put(val, key);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
+      tx.oncomplete = () => {
+        clearTimeout(timer);
+        done();
+      };
+      tx.onerror = () => {
+        clearTimeout(timer);
+        done();
+      };
+      tx.onabort = () => {
+        clearTimeout(timer);
+        done();
+      };
     } catch {
-      resolve();
+      clearTimeout(timer);
+      done();
     }
   });
 }
@@ -3373,11 +3413,11 @@ export function getPanel1SourceInfo(): DataPanelSourceInfo {
   const cfg = getOrgDatabaseConfig();
   return {
     sourceType: 'default',
-    name: cfg.databaseFileName || 'Samui_Submarine_Daily_Max_Temp_2024-2026.xlsx',
+    name: cfg.databaseFileName || 'Daily Peak Temperature Database',
     updatedAt: cfg.uploadedAt || new Date().toISOString(),
-    totalDates: cfg.totalDates || 400,
-    dateRange: cfg.dateRange,
-    recordCount: cfg.totalRecords || (cfg.totalDates * 18),
+    totalDates: cfg.totalDates || 0,
+    dateRange: cfg.dateRange || { firstDate: '', latestDate: '' },
+    recordCount: cfg.totalRecords || 0,
   };
 }
 
@@ -3405,11 +3445,11 @@ export function getPanel2SourceInfo(): DataPanelSourceInfo {
   const count = getOrgPowerDatabaseRecordsCount();
   return {
     sourceType: 'default',
-    name: 'Daily_Maximum_Power_Record_4Circuits_2023-2026.csv',
+    name: '4-Circuit Daily Max Power Database',
     updatedAt: new Date().toISOString(),
-    totalDates: count || 1461,
-    dateRange: dateRange.firstDate ? dateRange : { firstDate: '2023-01-01', latestDate: '2026-12-31' },
-    recordCount: count || 1461,
+    totalDates: count || 0,
+    dateRange: dateRange.firstDate ? dateRange : { firstDate: '', latestDate: '' },
+    recordCount: count || 0,
   };
 }
 
@@ -3437,14 +3477,14 @@ export function getPanel3SourceInfo(): DataPanelSourceInfo {
   const count = getOrgSectionDailyProfileRecordsCount();
   return {
     sourceType: 'default',
-    name: 'Circuit3_19Sheets_Section_Daily_Profile_Database.xlsx',
+    name: '24-Hr Section Daily Profile Database',
     updatedAt: new Date().toISOString(),
-    totalDates: dates.length || 18,
+    totalDates: dates.length || 0,
     dateRange: {
-      firstDate: dates[0] || '2025-07-31',
-      latestDate: dates[dates.length - 1] || '2026-09-30',
+      firstDate: dates[0] || '',
+      latestDate: dates[dates.length - 1] || '',
     },
-    recordCount: count || (18 * 18 * 24),
+    recordCount: count || 0,
   };
 }
 
@@ -4317,6 +4357,7 @@ export async function syncAllPublicSharedTargetFolders(
   if (options?.forceFullSaveSync) {
     const updatedFoldersList: string[] = [];
     const failedPanels: string[] = [];
+    let usedClientFallback = false;
 
     onProgress?.(3, 'Step 0/6 · Saving 5 Folder Links & Scanning All 5 Shared Google Drive Folders...');
     savePublicThreePanelLinksConfig({
@@ -4357,89 +4398,64 @@ export async function syncAllPublicSharedTargetFolders(
 
     // -----------------------------------------------------------------------
     // FOLDER 1/5 (Sector 2.1 Save Setting): Daily Peak Temperature Database
+    // Server-first force-sync avoids running multi-MB SheetJS parsing inside mobile WKWebView RAM
     // -----------------------------------------------------------------------
     if (links.panel1Url) {
-      onProgress?.(8, 'Folder 1/5 · Downloading & Saving Daily Peak Temperature Database (2.1 & 2.4)...');
+      onProgress?.(8, 'Folder 1/5 · Syncing Latest Daily Peak Temperature Database (2.1 & 2.4)...');
       try {
         const liveP1 = liveFoldersMeta?.panel1;
-        const p1Fmt = links.panel1Url.toLowerCase().endsWith('.csv') ? 'csv' : 'xlsx';
-        const fetched1 = await fetchRemoteDatabaseFile(
-          liveP1?.downloadUrl || links.panel1Url,
-          p1Fmt,
-          accessToken,
-          true
-        );
-
         let p1Done = false;
-        if (fetched1.success && fetched1.buffer) {
-          onProgress?.(16, `Folder 1/5 · Parsing "${liveP1?.fileName || fetched1.fileName}"...`);
-          const res1 = await saveUploadedOrgDatabase(
-            fetched1.buffer,
-            liveP1?.fileName || fetched1.fileName
-          );
-          if (res1.success && res1.config.totalRecords > 0) {
-            const p1Info: DataPanelSourceInfo = {
-              sourceType: 'remote_link',
-              name: liveP1?.fileName || fetched1.fileName,
-              fileId: liveP1?.fileId,
-              remoteUrl: links.panel1Url,
-              updatedAt: new Date().toISOString(),
-              totalDates: res1.config.totalDates,
-              dateRange: res1.config.dateRange,
-              recordCount: res1.config.totalRecords,
-            };
-            savedDefaultPanel1 = {
-              config: res1.config,
-              records: memoryRecords || [],
-              info: p1Info,
-            };
-            loadedPanel1DofDates.clear();
-            await idbSet('panel1', savedDefaultPanel1);
-            savePanel1SourceInfo(p1Info);
-            result.panel1 = {
-              success: true,
-              count: p1Info.recordCount || p1Info.totalDates,
-              name: p1Info.name,
-              fileId: p1Info.fileId,
-              updated: true,
-              dateRange: p1Info.dateRange,
-            };
-            updatedFoldersList.push(`Folder 1 (${p1Info.name})`);
-            p1Done = true;
-          }
-        }
 
-        if (!p1Done) {
-          // Server-side force fallback
+        try {
           const srvP1 = await fetch(`/api/scan-and-sync-public-folders?t=${Date.now()}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' },
-            body: JSON.stringify({ panel1Url: links.panel1Url, token: accessToken, force: true }),
+            body: JSON.stringify({
+              panel1Url: links.panel1Url,
+              token: accessToken,
+              force: true,
+              onlyPanels: ['panel1'],
+              skipPage26: true,
+            }),
           })
             .then((r) => (r.ok ? r.json() : null))
             .catch(() => null);
-          const serverDb = await fetchSharedServerDefaultDatabases(true);
-          if (serverDb?.panel1?.records?.length) {
-            memoryConfig = serverDb.panel1.config;
-            memoryRecords = serverDb.panel1.records;
-            savedDefaultPanel1 = serverDb.panel1;
+
+          onProgress?.(16, `Folder 1/5 · Loading "${liveP1?.fileName || srvP1?.panel1?.fileName || 'Daily Peak Temp'}"...`);
+          const p1Res = await fetch(
+            `/api/public-default-databases?panel=panel1&stripDofs=1&t=${Date.now()}`,
+            { cache: 'no-store' }
+          )
+            .then((r) => (r.ok && (r.headers.get('content-type') || '').includes('application/json') ? r.json() : null))
+            .catch(() => null);
+
+          const p1Payload = p1Res?.data?.panel1;
+          if (p1Payload?.records?.length && p1Payload?.config) {
+            memoryConfig = p1Payload.config;
+            memoryRecords = p1Payload.records;
+            savedDefaultPanel1 = p1Payload;
             loadedPanel1DofDates.clear();
             rebuildIndexes();
             try {
               localStorage.setItem(STORAGE_KEY_CONFIG, JSON.stringify(memoryConfig));
             } catch {}
-            await idbSet('panel1', serverDb.panel1);
             const p1Info: DataPanelSourceInfo = {
-              ...(serverDb.panel1.info || {}),
+              ...(p1Payload.info || {}),
               sourceType: 'remote_link',
-              name: srvP1?.panel1?.fileName || serverDb.panel1.info?.name || 'Daily_Peak_Temp.xlsx',
+              name: srvP1?.panel1?.fileName || liveP1?.fileName || p1Payload.info?.name || memoryConfig.databaseFileName || 'Daily_Peak_Temp.xlsx',
+              fileId: srvP1?.panel1?.fileId || liveP1?.fileId || p1Payload.info?.fileId,
               remoteUrl: links.panel1Url,
               updatedAt: new Date().toISOString(),
               totalDates: memoryConfig.totalDates,
               dateRange: memoryConfig.dateRange,
               recordCount: memoryConfig.totalRecords,
             };
-            savePanel1SourceInfo(p1Info);
+            memoryPanel1Info = p1Info;
+            try {
+              localStorage.setItem(STORAGE_KEY_PANEL1_INFO, JSON.stringify(p1Info));
+            } catch {}
+            void idbSet('panel1', savedDefaultPanel1);
+            notifyListeners();
             result.panel1 = {
               success: true,
               count: p1Info.recordCount || p1Info.totalDates,
@@ -4451,11 +4467,63 @@ export async function syncAllPublicSharedTargetFolders(
             updatedFoldersList.push(`Folder 1 (${p1Info.name})`);
             p1Done = true;
           }
+        } catch {}
+
+        if (!p1Done) {
+          const p1Fmt = links.panel1Url.toLowerCase().endsWith('.csv') ? 'csv' : 'xlsx';
+          const fetched1 = await fetchRemoteDatabaseFile(
+            liveP1?.downloadUrl || links.panel1Url,
+            p1Fmt,
+            accessToken,
+            true
+          );
+          if (fetched1.success && fetched1.buffer) {
+            onProgress?.(18, `Folder 1/5 · Parsing "${liveP1?.fileName || fetched1.fileName}"...`);
+            const res1 = await saveUploadedOrgDatabase(
+              fetched1.buffer,
+              liveP1?.fileName || fetched1.fileName
+            );
+            if (res1.success && res1.config.totalRecords > 0) {
+              usedClientFallback = true;
+              const p1Info: DataPanelSourceInfo = {
+                sourceType: 'remote_link',
+                name: liveP1?.fileName || fetched1.fileName,
+                fileId: liveP1?.fileId,
+                remoteUrl: links.panel1Url,
+                updatedAt: new Date().toISOString(),
+                totalDates: res1.config.totalDates,
+                dateRange: res1.config.dateRange,
+                recordCount: res1.config.totalRecords,
+              };
+              savedDefaultPanel1 = {
+                config: res1.config,
+                records: memoryRecords || [],
+                info: p1Info,
+              };
+              loadedPanel1DofDates.clear();
+              memoryPanel1Info = p1Info;
+              try {
+                localStorage.setItem(STORAGE_KEY_PANEL1_INFO, JSON.stringify(p1Info));
+              } catch {}
+              void idbSet('panel1', savedDefaultPanel1);
+              notifyListeners();
+              result.panel1 = {
+                success: true,
+                count: p1Info.recordCount || p1Info.totalDates,
+                name: p1Info.name,
+                fileId: p1Info.fileId,
+                updated: true,
+                dateRange: p1Info.dateRange,
+              };
+              updatedFoldersList.push(`Folder 1 (${p1Info.name})`);
+              p1Done = true;
+            }
+          }
         }
 
         if (!p1Done) {
           failedPanels.push('Folder 1 (Daily Peak Temp)');
-          result.panel1 = { success: false, count: 0, error: fetched1.error || 'Failed to load Folder 1' };
+          result.panel1 = { success: false, count: 0, error: 'Failed to load Folder 1' };
         }
       } catch (e: any) {
         failedPanels.push('Folder 1 (Daily Peak Temp)');
@@ -4468,90 +4536,67 @@ export async function syncAllPublicSharedTargetFolders(
     // FOLDER 2/5 (Sector 2.2 Save Setting): 4-Circuit Max Power Consumption
     // -----------------------------------------------------------------------
     if (links.panel2Url) {
-      onProgress?.(28, 'Folder 2/5 · Downloading & Saving 4-Circuit Max Power Database (2.4)...');
+      onProgress?.(28, 'Folder 2/5 · Syncing Latest 4-Circuit Max Power Database (2.4)...');
       try {
         const liveP2 = liveFoldersMeta?.panel2;
-        const p2Fmt = links.panel2Url.toLowerCase().endsWith('.xlsx') ? 'xlsx' : 'csv';
-        const fetched2 = await fetchRemoteDatabaseFile(
-          liveP2?.downloadUrl || links.panel2Url,
-          p2Fmt,
-          accessToken,
-          true
-        );
-
         let p2Done = false;
-        if (fetched2.success && fetched2.buffer) {
-          onProgress?.(36, `Folder 2/5 · Parsing "${liveP2?.fileName || fetched2.fileName}"...`);
-          const res2 = await saveUploadedPowerDatabase(
-            fetched2.buffer,
-            liveP2?.fileName || fetched2.fileName
-          );
-          if (res2.success && res2.count > 0) {
-            const p2Info: DataPanelSourceInfo = {
-              sourceType: 'remote_link',
-              name: liveP2?.fileName || fetched2.fileName,
-              fileId: liveP2?.fileId,
-              remoteUrl: links.panel2Url,
-              updatedAt: new Date().toISOString(),
-              totalDates: res2.count,
-              dateRange: res2.dateRange,
-              recordCount: res2.count,
-            };
-            savedDefaultPanel2 = {
-              peaks: Array.from(memoryPowerPeaksOnly.values()),
-              info: p2Info,
-            };
-            await idbSet('panel2', savedDefaultPanel2);
-            savePanel2SourceInfo(p2Info);
-            result.panel2 = {
-              success: true,
-              count: res2.count,
-              name: p2Info.name,
-              fileId: p2Info.fileId,
-              updated: true,
-              dateRange: p2Info.dateRange,
-            };
-            updatedFoldersList.push(`Folder 2 (${p2Info.name})`);
-            p2Done = true;
-          }
-        }
 
-        if (!p2Done) {
+        try {
           const srvP2 = await fetch(`/api/scan-and-sync-public-folders?t=${Date.now()}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' },
-            body: JSON.stringify({ panel2Url: links.panel2Url, token: accessToken, force: true }),
+            body: JSON.stringify({
+              panel2Url: links.panel2Url,
+              token: accessToken,
+              force: true,
+              onlyPanels: ['panel2'],
+              skipPage26: true,
+            }),
           })
             .then((r) => (r.ok ? r.json() : null))
             .catch(() => null);
-          const serverDb = await fetchSharedServerDefaultDatabases(true);
-          if (serverDb?.panel2?.peaks?.length) {
+
+          onProgress?.(36, `Folder 2/5 · Loading "${liveP2?.fileName || srvP2?.panel2?.fileName || '4-Circuit Power DB'}"...`);
+          const p2Res = await fetch(
+            `/api/public-default-databases?panel=panel2&t=${Date.now()}`,
+            { cache: 'no-store' }
+          )
+            .then((r) => (r.ok && (r.headers.get('content-type') || '').includes('application/json') ? r.json() : null))
+            .catch(() => null);
+
+          const p2Payload = p2Res?.data?.panel2;
+          if (p2Payload?.peaks?.length) {
             memoryPowerPeaksOnly.clear();
-            serverDb.panel2.peaks.forEach((pk: CircuitDailyPeakPower) => {
+            p2Payload.peaks.forEach((pk: CircuitDailyPeakPower) => {
               memoryPowerPeaksOnly.set(pk.date, pk);
               memoryCircuitPeaksByDate.set(pk.date, pk);
             });
-            savedDefaultPanel2 = serverDb.panel2;
+            savedDefaultPanel2 = p2Payload;
             rebuildIndexes();
             try {
-              localStorage.setItem(STORAGE_KEY_POWER_PEAKS, JSON.stringify(serverDb.panel2.peaks));
+              localStorage.setItem(STORAGE_KEY_POWER_PEAKS, JSON.stringify(p2Payload.peaks));
             } catch {}
-            await idbSet('panel2', serverDb.panel2);
-            const sortedDates = serverDb.panel2.peaks.map((p: CircuitDailyPeakPower) => p.date).sort();
+            const sortedDates = p2Payload.peaks.map((p: CircuitDailyPeakPower) => p.date).sort();
             const p2Info: DataPanelSourceInfo = {
-              ...(serverDb.panel2.info || {}),
+              ...(p2Payload.info || {}),
               sourceType: 'remote_link',
-              name: srvP2?.panel2?.fileName || serverDb.panel2.info?.name || 'Daily_Maximum_Power.csv',
+              name: srvP2?.panel2?.fileName || liveP2?.fileName || p2Payload.info?.name || 'Daily_Maximum_Power.csv',
+              fileId: srvP2?.panel2?.fileId || liveP2?.fileId || p2Payload.info?.fileId,
               remoteUrl: links.panel2Url,
               updatedAt: new Date().toISOString(),
-              totalDates: serverDb.panel2.peaks.length,
-              dateRange: serverDb.panel2.info?.dateRange || {
+              totalDates: p2Payload.peaks.length,
+              dateRange: p2Payload.info?.dateRange || {
                 firstDate: sortedDates[0] || '',
                 latestDate: sortedDates[sortedDates.length - 1] || '',
               },
-              recordCount: serverDb.panel2.peaks.length,
+              recordCount: p2Payload.peaks.length,
             };
-            savePanel2SourceInfo(p2Info);
+            memoryPanel2Info = p2Info;
+            try {
+              localStorage.setItem(STORAGE_KEY_PANEL2_INFO, JSON.stringify(p2Info));
+            } catch {}
+            void idbSet('panel2', savedDefaultPanel2);
+            notifyListeners();
             result.panel2 = {
               success: true,
               count: p2Info.totalDates,
@@ -4563,11 +4608,60 @@ export async function syncAllPublicSharedTargetFolders(
             updatedFoldersList.push(`Folder 2 (${p2Info.name})`);
             p2Done = true;
           }
+        } catch {}
+
+        if (!p2Done) {
+          const p2Fmt = links.panel2Url.toLowerCase().endsWith('.xlsx') ? 'xlsx' : 'csv';
+          const fetched2 = await fetchRemoteDatabaseFile(
+            liveP2?.downloadUrl || links.panel2Url,
+            p2Fmt,
+            accessToken,
+            true
+          );
+          if (fetched2.success && fetched2.buffer) {
+            const res2 = await saveUploadedPowerDatabase(
+              fetched2.buffer,
+              liveP2?.fileName || fetched2.fileName
+            );
+            if (res2.success && res2.count > 0) {
+              usedClientFallback = true;
+              const p2Info: DataPanelSourceInfo = {
+                sourceType: 'remote_link',
+                name: liveP2?.fileName || fetched2.fileName,
+                fileId: liveP2?.fileId,
+                remoteUrl: links.panel2Url,
+                updatedAt: new Date().toISOString(),
+                totalDates: res2.count,
+                dateRange: res2.dateRange,
+                recordCount: res2.count,
+              };
+              savedDefaultPanel2 = {
+                peaks: Array.from(memoryPowerPeaksOnly.values()),
+                info: p2Info,
+              };
+              memoryPanel2Info = p2Info;
+              try {
+                localStorage.setItem(STORAGE_KEY_PANEL2_INFO, JSON.stringify(p2Info));
+              } catch {}
+              void idbSet('panel2', savedDefaultPanel2);
+              notifyListeners();
+              result.panel2 = {
+                success: true,
+                count: res2.count,
+                name: p2Info.name,
+                fileId: p2Info.fileId,
+                updated: true,
+                dateRange: p2Info.dateRange,
+              };
+              updatedFoldersList.push(`Folder 2 (${p2Info.name})`);
+              p2Done = true;
+            }
+          }
         }
 
         if (!p2Done) {
           failedPanels.push('Folder 2 (4-Circuit Power)');
-          result.panel2 = { success: false, count: 0, error: fetched2.error || 'Failed to load Folder 2' };
+          result.panel2 = { success: false, count: 0, error: 'Failed to load Folder 2' };
         }
       } catch (e: any) {
         failedPanels.push('Folder 2 (4-Circuit Power)');
@@ -4581,7 +4675,7 @@ export async function syncAllPublicSharedTargetFolders(
     // FOLDER 3/5 (Sector 2.3 Save Setting): 24-Hr Section Daily Profile DB
     // -----------------------------------------------------------------------
     if (links.panel3Url) {
-      onProgress?.(46, 'Folder 3/5 · Downloading & Saving 24-Hr Section Profile Database (2.2, 2.3 & 2.5)...');
+      onProgress?.(46, 'Folder 3/5 · Syncing Latest 24-Hr Section Profile Database (2.2, 2.3 & 2.5)...');
       try {
         const liveP3 = liveFoldersMeta?.panel3;
         const p3Fmt = links.panel3Url.toLowerCase().endsWith('.csv') ? 'csv' : 'xlsx';
@@ -4608,7 +4702,13 @@ export async function syncAllPublicSharedTargetFolders(
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' },
             signal: controller3.signal,
-            body: JSON.stringify({ panel3Url: links.panel3Url, token: accessToken, force: true }),
+            body: JSON.stringify({
+              panel3Url: links.panel3Url,
+              token: accessToken,
+              force: true,
+              onlyPanels: ['panel3'],
+              skipPage26: true,
+            }),
           })
             .then((r) => (r.ok ? r.json() : null))
             .catch(() => null);
@@ -4636,7 +4736,7 @@ export async function syncAllPublicSharedTargetFolders(
 
             if (fastRes.stats?.dates?.length > 0) {
               memoryPanel3StatsSummary = fastRes.stats;
-              await idbSet('panel3_stats', fastRes.stats);
+              void idbSet('panel3_stats', fastRes.stats);
             } else {
               await ensurePanel3StatisticsSummaryLoaded(true);
             }
@@ -4671,11 +4771,13 @@ export async function syncAllPublicSharedTargetFolders(
               info: p3Info,
               stats: memoryPanel3StatsSummary || undefined,
             };
+            memoryPanel3Info = p3Info;
             try {
               localStorage.setItem(STORAGE_KEY_SECTION_PROFILE_DATES, JSON.stringify(memorySectionProfileDates));
+              localStorage.setItem(STORAGE_KEY_PANEL3_INFO, JSON.stringify(p3Info));
             } catch {}
-            await idbSet('panel3', savedDefaultPanel3);
-            savePanel3SourceInfo(p3Info);
+            void idbSet('panel3', savedDefaultPanel3);
+            notifyListeners();
 
             result.panel3 = {
               success: true,
@@ -4709,6 +4811,7 @@ export async function syncAllPublicSharedTargetFolders(
               liveP3?.fileName || fetched3.fileName
             );
             if (res3.success && res3.count > 0) {
+              usedClientFallback = true;
               const p3Info: DataPanelSourceInfo = {
                 sourceType: 'remote_link',
                 name: liveP3?.fileName || fetched3.fileName,
@@ -4725,8 +4828,12 @@ export async function syncAllPublicSharedTargetFolders(
                 info: p3Info,
                 stats: memoryPanel3StatsSummary || undefined,
               };
-              await idbSet('panel3', savedDefaultPanel3);
-              savePanel3SourceInfo(p3Info);
+              memoryPanel3Info = p3Info;
+              try {
+                localStorage.setItem(STORAGE_KEY_PANEL3_INFO, JSON.stringify(p3Info));
+              } catch {}
+              void idbSet('panel3', savedDefaultPanel3);
+              notifyListeners();
               result.panel3 = {
                 success: true,
                 count: res3.dates.length,
@@ -4754,96 +4861,102 @@ export async function syncAllPublicSharedTargetFolders(
 
     // -----------------------------------------------------------------------
     // FOLDER 4/5 (Sector 2.4 Save Setting): Operation Condition DB (2.6 Chart 1)
+    // Server-first force-sync parses 4 sheets on server (~44KB JSON) so mobile iOS WKWebView never OOMs!
     // -----------------------------------------------------------------------
-    onProgress?.(69, 'Folder 4/5 · Downloading & Saving Operation Condition DB (Page 2.6 Chart 1)...');
+    onProgress?.(69, 'Folder 4/5 · Syncing Operation Condition DB (Page 2.6 Chart 1)...');
     try {
       const liveP4 = liveFoldersMeta?.page26OpCond;
       let p4Done = false;
-      const fetched4 = await fetchRemoteDatabaseFile(
-        liveP4?.downloadUrl || p4Url,
-        'xlsx',
-        accessToken,
-        true
-      );
-      if (fetched4.success && fetched4.buffer) {
-        const res4 = await saveUploadedPage26OpCondDatabase(
-          fetched4.buffer,
-          liveP4?.fileName || fetched4.fileName,
-          p4Url
-        );
-        if (res4.success && res4.count > 0) {
-          const p4Info: DataPanelSourceInfo = {
-            sourceType: 'remote_link',
-            name: liveP4?.fileName || fetched4.fileName,
-            fileId: liveP4?.fileId,
-            remoteUrl: p4Url,
-            updatedAt: new Date().toISOString(),
-            totalDates: res4.dates.length,
-            dateRange: res4.dateRange,
-            recordCount: res4.count,
-          };
-          savePanel4SourceInfo(p4Info);
-          if (memoryPage26OpCondDataset && liveP4?.fileId) {
-            memoryPage26OpCondDataset = { ...memoryPage26OpCondDataset, fileId: liveP4.fileId };
-            void idbSet('page26_op_cond', memoryPage26OpCondDataset);
-          }
-          // Sync server cache in parallel so subsequent loads match immediately
-          void fetch(`/api/page26-sync?t=${Date.now()}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ opCondFolderUrl: p4Url, token: accessToken, force: true }),
-          }).catch(() => null);
-          result.panel4 = {
-            success: true,
-            count: res4.dates.length,
-            name: p4Info.name,
-            fileId: p4Info.fileId,
-            updated: true,
-            dateRange: p4Info.dateRange,
-          };
-          updatedFoldersList.push(`Folder 4 (${p4Info.name})`);
-          p4Done = true;
-        }
+
+      const p4SyncRes = await fetch(`/api/page26-sync?t=${Date.now()}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' },
+        body: JSON.stringify({
+          opCondFolderUrl: p4Url,
+          onlyTarget: 'opcond',
+          token: accessToken,
+          force: true,
+        }),
+      })
+        .then((r) => (r.ok && (r.headers.get('content-type') || '').includes('application/json') ? r.json() : null))
+        .catch(() => null);
+
+      if (p4SyncRes?.opCondData?.dates?.length) {
+        memoryPage26OpCondDataset = p4SyncRes.opCondData;
+        const totalD = p4SyncRes.opCondData.totalDates || p4SyncRes.opCondData.dates.length;
+        const p4Info: DataPanelSourceInfo = {
+          sourceType: 'remote_link',
+          name: p4SyncRes.opCondData.fileName || liveP4?.fileName || 'Operation_Condition_Database.xlsx',
+          fileId: p4SyncRes.opCondData.fileId || liveP4?.fileId,
+          remoteUrl: p4Url,
+          updatedAt: new Date().toISOString(),
+          totalDates: totalD,
+          dateRange: p4SyncRes.opCondData.dateRange || {
+            firstDate: p4SyncRes.opCondData.dates[0] || '',
+            latestDate: p4SyncRes.opCondData.dates[p4SyncRes.opCondData.dates.length - 1] || '',
+          },
+          recordCount: totalD * 4,
+        };
+        memoryPanel4Info = p4Info;
+        try {
+          localStorage.setItem(STORAGE_KEY_PANEL4_INFO, JSON.stringify(p4Info));
+        } catch {}
+        void idbSet('page26_op_cond', p4SyncRes.opCondData);
+        notifyListeners();
+        result.panel4 = {
+          success: true,
+          count: p4Info.totalDates,
+          name: p4Info.name,
+          fileId: p4Info.fileId,
+          updated: true,
+          dateRange: p4Info.dateRange,
+        };
+        updatedFoldersList.push(`Folder 4 (${p4Info.name})`);
+        p4Done = true;
       }
 
       if (!p4Done) {
-        const p4SyncRes = await fetch(`/api/page26-sync?t=${Date.now()}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ opCondFolderUrl: p4Url, token: accessToken, force: true }),
-        })
-          .then((r) => (r.ok ? r.json() : null))
-          .catch(() => null);
-        if (p4SyncRes?.opCondData?.dates?.length) {
-          memoryPage26OpCondDataset = p4SyncRes.opCondData;
-          await idbSet('page26_op_cond', p4SyncRes.opCondData);
-          const p4Info: DataPanelSourceInfo = {
-            sourceType: 'remote_link',
-            name: p4SyncRes.opCondData.fileName,
-            fileId: p4SyncRes.opCondData.fileId,
-            remoteUrl: p4Url,
-            updatedAt: new Date().toISOString(),
-            totalDates: p4SyncRes.opCondData.totalDates || p4SyncRes.opCondData.dates.length,
-            dateRange: p4SyncRes.opCondData.dateRange,
-            recordCount: (p4SyncRes.opCondData.totalDates || p4SyncRes.opCondData.dates.length) * 4,
-          };
-          savePanel4SourceInfo(p4Info);
-          result.panel4 = {
-            success: true,
-            count: p4Info.totalDates,
-            name: p4Info.name,
-            fileId: p4Info.fileId,
-            updated: true,
-            dateRange: p4Info.dateRange,
-          };
-          updatedFoldersList.push(`Folder 4 (${p4Info.name})`);
-          p4Done = true;
+        const fetched4 = await fetchRemoteDatabaseFile(
+          liveP4?.downloadUrl || p4Url,
+          'xlsx',
+          accessToken,
+          true
+        );
+        if (fetched4.success && fetched4.buffer) {
+          const res4 = await saveUploadedPage26OpCondDatabase(
+            fetched4.buffer,
+            liveP4?.fileName || fetched4.fileName,
+            p4Url
+          );
+          if (res4.success && res4.count > 0) {
+            const p4Info: DataPanelSourceInfo = {
+              sourceType: 'remote_link',
+              name: liveP4?.fileName || fetched4.fileName,
+              fileId: liveP4?.fileId,
+              remoteUrl: p4Url,
+              updatedAt: new Date().toISOString(),
+              totalDates: res4.dates.length,
+              dateRange: res4.dateRange,
+              recordCount: res4.count,
+            };
+            savePanel4SourceInfo(p4Info);
+            result.panel4 = {
+              success: true,
+              count: res4.dates.length,
+              name: p4Info.name,
+              fileId: p4Info.fileId,
+              updated: true,
+              dateRange: p4Info.dateRange,
+            };
+            updatedFoldersList.push(`Folder 4 (${p4Info.name})`);
+            p4Done = true;
+          }
         }
       }
 
       if (!p4Done) {
         failedPanels.push('Folder 4 (Operation Condition DB)');
-        result.panel4 = { success: false, count: 0, error: fetched4.error || 'Failed to load Folder 4' };
+        result.panel4 = { success: false, count: 0, error: 'Failed to load Folder 4' };
       }
     } catch (e: any) {
       failedPanels.push('Folder 4 (Operation Condition DB)');
@@ -4853,95 +4966,102 @@ export async function syncAllPublicSharedTargetFolders(
 
     // -----------------------------------------------------------------------
     // FOLDER 5/5 (Sector 2.5 Save Setting): 30-Min Load Curve DB (2.6 Chart 2)
+    // Server-first force-sync parses 48 intervals on server (~618KB JSON) avoiding heavy SheetJS RAM spike
     // -----------------------------------------------------------------------
-    onProgress?.(83, 'Folder 5/5 · Downloading & Saving 30-Min Load Curve DB (Page 2.6 Chart 2)...');
+    onProgress?.(83, 'Folder 5/5 · Syncing 30-Min Load Curve DB (Page 2.6 Chart 2)...');
     try {
       const liveP5 = liveFoldersMeta?.page26LoadCurve;
       let p5Done = false;
-      const fetched5 = await fetchRemoteDatabaseFile(
-        liveP5?.downloadUrl || p5Url,
-        'xlsx',
-        accessToken,
-        true
-      );
-      if (fetched5.success && fetched5.buffer) {
-        const res5 = await saveUploadedPage26LoadCurveDatabase(
-          fetched5.buffer,
-          liveP5?.fileName || fetched5.fileName,
-          p5Url
-        );
-        if (res5.success && res5.count > 0) {
-          const p5Info: DataPanelSourceInfo = {
-            sourceType: 'remote_link',
-            name: liveP5?.fileName || fetched5.fileName,
-            fileId: liveP5?.fileId,
-            remoteUrl: p5Url,
-            updatedAt: new Date().toISOString(),
-            totalDates: res5.dates.length,
-            dateRange: res5.dateRange,
-            recordCount: res5.count,
-          };
-          savePanel5SourceInfo(p5Info);
-          if (memoryPage26LoadCurveDataset && liveP5?.fileId) {
-            memoryPage26LoadCurveDataset = { ...memoryPage26LoadCurveDataset, fileId: liveP5.fileId };
-            void idbSet('page26_load_curve', memoryPage26LoadCurveDataset);
-          }
-          void fetch(`/api/page26-sync?t=${Date.now()}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ loadCurveFolderUrl: p5Url, token: accessToken, force: true }),
-          }).catch(() => null);
-          result.panel5 = {
-            success: true,
-            count: res5.dates.length,
-            name: p5Info.name,
-            fileId: p5Info.fileId,
-            updated: true,
-            dateRange: p5Info.dateRange,
-          };
-          updatedFoldersList.push(`Folder 5 (${p5Info.name})`);
-          p5Done = true;
-        }
+
+      const p5SyncRes = await fetch(`/api/page26-sync?t=${Date.now()}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' },
+        body: JSON.stringify({
+          loadCurveFolderUrl: p5Url,
+          onlyTarget: 'loadcurve',
+          token: accessToken,
+          force: true,
+        }),
+      })
+        .then((r) => (r.ok && (r.headers.get('content-type') || '').includes('application/json') ? r.json() : null))
+        .catch(() => null);
+
+      if (p5SyncRes?.loadCurveData?.dates?.length) {
+        memoryPage26LoadCurveDataset = p5SyncRes.loadCurveData;
+        const totalD = p5SyncRes.loadCurveData.totalDates || p5SyncRes.loadCurveData.dates.length;
+        const p5Info: DataPanelSourceInfo = {
+          sourceType: 'remote_link',
+          name: p5SyncRes.loadCurveData.fileName || liveP5?.fileName || 'Hourly_Load_Curve_Database.xlsx',
+          fileId: p5SyncRes.loadCurveData.fileId || liveP5?.fileId,
+          remoteUrl: p5Url,
+          updatedAt: new Date().toISOString(),
+          totalDates: totalD,
+          dateRange: p5SyncRes.loadCurveData.dateRange || {
+            firstDate: p5SyncRes.loadCurveData.dates[0] || '',
+            latestDate: p5SyncRes.loadCurveData.dates[p5SyncRes.loadCurveData.dates.length - 1] || '',
+          },
+          recordCount: totalD * 48,
+        };
+        memoryPanel5Info = p5Info;
+        try {
+          localStorage.setItem(STORAGE_KEY_PANEL5_INFO, JSON.stringify(p5Info));
+        } catch {}
+        void idbSet('page26_load_curve', p5SyncRes.loadCurveData);
+        notifyListeners();
+        result.panel5 = {
+          success: true,
+          count: p5Info.totalDates,
+          name: p5Info.name,
+          fileId: p5Info.fileId,
+          updated: true,
+          dateRange: p5Info.dateRange,
+        };
+        updatedFoldersList.push(`Folder 5 (${p5Info.name})`);
+        p5Done = true;
       }
 
       if (!p5Done) {
-        const p5SyncRes = await fetch(`/api/page26-sync?t=${Date.now()}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ loadCurveFolderUrl: p5Url, token: accessToken, force: true }),
-        })
-          .then((r) => (r.ok ? r.json() : null))
-          .catch(() => null);
-        if (p5SyncRes?.loadCurveData?.dates?.length) {
-          memoryPage26LoadCurveDataset = p5SyncRes.loadCurveData;
-          await idbSet('page26_load_curve', p5SyncRes.loadCurveData);
-          const p5Info: DataPanelSourceInfo = {
-            sourceType: 'remote_link',
-            name: p5SyncRes.loadCurveData.fileName,
-            fileId: p5SyncRes.loadCurveData.fileId,
-            remoteUrl: p5Url,
-            updatedAt: new Date().toISOString(),
-            totalDates: p5SyncRes.loadCurveData.totalDates || p5SyncRes.loadCurveData.dates.length,
-            dateRange: p5SyncRes.loadCurveData.dateRange,
-            recordCount: (p5SyncRes.loadCurveData.totalDates || p5SyncRes.loadCurveData.dates.length) * 48,
-          };
-          savePanel5SourceInfo(p5Info);
-          result.panel5 = {
-            success: true,
-            count: p5Info.totalDates,
-            name: p5Info.name,
-            fileId: p5Info.fileId,
-            updated: true,
-            dateRange: p5Info.dateRange,
-          };
-          updatedFoldersList.push(`Folder 5 (${p5Info.name})`);
-          p5Done = true;
+        const fetched5 = await fetchRemoteDatabaseFile(
+          liveP5?.downloadUrl || p5Url,
+          'xlsx',
+          accessToken,
+          true
+        );
+        if (fetched5.success && fetched5.buffer) {
+          const res5 = await saveUploadedPage26LoadCurveDatabase(
+            fetched5.buffer,
+            liveP5?.fileName || fetched5.fileName,
+            p5Url
+          );
+          if (res5.success && res5.count > 0) {
+            const p5Info: DataPanelSourceInfo = {
+              sourceType: 'remote_link',
+              name: liveP5?.fileName || fetched5.fileName,
+              fileId: liveP5?.fileId,
+              remoteUrl: p5Url,
+              updatedAt: new Date().toISOString(),
+              totalDates: res5.dates.length,
+              dateRange: res5.dateRange,
+              recordCount: res5.count,
+            };
+            savePanel5SourceInfo(p5Info);
+            result.panel5 = {
+              success: true,
+              count: res5.dates.length,
+              name: p5Info.name,
+              fileId: p5Info.fileId,
+              updated: true,
+              dateRange: p5Info.dateRange,
+            };
+            updatedFoldersList.push(`Folder 5 (${p5Info.name})`);
+            p5Done = true;
+          }
         }
       }
 
       if (!p5Done) {
         failedPanels.push('Folder 5 (30-Min Load Curve DB)');
-        result.panel5 = { success: false, count: 0, error: fetched5.error || 'Failed to load Folder 5' };
+        result.panel5 = { success: false, count: 0, error: 'Failed to load Folder 5' };
       }
     } catch (e: any) {
       failedPanels.push('Folder 5 (30-Min Load Curve DB)');
@@ -4957,7 +5077,9 @@ export async function syncAllPublicSharedTargetFolders(
     fetchingDates.clear();
     rebuildIndexes();
     rebuildSectionProfileIndexes();
-    await saveAllCurrentPanelsAsDefaultDataSource(true);
+    if (usedClientFallback) {
+      await saveAllCurrentPanelsAsDefaultDataSource(true);
+    }
     notifyListeners();
     await new Promise((r) => setTimeout(r, 30));
 

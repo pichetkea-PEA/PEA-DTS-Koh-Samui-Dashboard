@@ -18,6 +18,8 @@ import {
   getPanel3SourceInfo,
   getPanel4SourceInfo,
   getPanel5SourceInfo,
+  subscribeToOrgDatabase,
+  type DataPanelSourceInfo,
 } from '../services/orgDatabaseStorage';
 
 export interface PublicElectricalLoadingScreenProps {
@@ -36,6 +38,7 @@ export const PublicElectricalLoadingScreen: React.FC<PublicElectricalLoadingScre
   const [displayProgress, setDisplayProgress] = useState<number>(0);
   const [elapsedSec, setElapsedSec] = useState<number>(0);
   const [isFadingOut, setIsFadingOut] = useState<boolean>(false);
+  const [, setDbTick] = useState<number>(0);
   const startTimeRef = useRef<number>(Date.now());
   const hasTriggeredCompleteRef = useRef<boolean>(false);
   const syncProgressRef = useRef<number>(syncProgress);
@@ -48,6 +51,12 @@ export const PublicElectricalLoadingScreen: React.FC<PublicElectricalLoadingScre
   useEffect(() => {
     isSyncCompleteRef.current = isSyncComplete;
   }, [isSyncComplete]);
+
+  useEffect(() => {
+    return subscribeToOrgDatabase(() => {
+      setDbTick((prev) => prev + 1);
+    });
+  }, []);
 
   const p1Info = getPanel1SourceInfo();
   const p2Info = getPanel2SourceInfo();
@@ -189,6 +198,39 @@ export const PublicElectricalLoadingScreen: React.FC<PublicElectricalLoadingScre
               : folder4Pct < 100
                 ? 'Downloading & Saving Shared Folder 4/5: Operation Condition Database (4 Sheets)...'
                 : 'Downloading & Saving Shared Folder 5/5: 30-Min Load Curve Database (48 Half-Hr Slots)...';
+
+  const isFolderFreshlySynced = (info: DataPanelSourceInfo, folderPct: number) => {
+    if (!info || info.totalDates <= 0) return false;
+    const updatedMs = info.updatedAt ? Date.parse(info.updatedAt) : NaN;
+    const updatedThisSession = Number.isFinite(updatedMs) && updatedMs >= startTimeRef.current - 5000;
+    return (
+      updatedThisSession ||
+      (info.sourceType === 'remote_link' && (folderPct >= 100 || isSyncComplete || roundedPct >= 100))
+    );
+  };
+
+  const p1Synced = isFolderFreshlySynced(p1Info, folder1Pct);
+  const p2Synced = isFolderFreshlySynced(p2Info, folder2Pct);
+  const p3Synced = isFolderFreshlySynced(p3Info, folder3Pct);
+  const p4Synced = isFolderFreshlySynced(p4Info, folder4Pct);
+  const p5Synced = isFolderFreshlySynced(p5Info, folder5Pct);
+
+  const syncedPanelInfos = [
+    p1Synced ? p1Info : null,
+    p2Synced ? p2Info : null,
+    p3Synced ? p3Info : null,
+    p4Synced ? p4Info : null,
+    p5Synced ? p5Info : null,
+  ].filter((item): item is DataPanelSourceInfo => Boolean(item && item.dateRange?.firstDate && item.dateRange?.latestDate));
+
+  const windowFirstDate = syncedPanelInfos.reduce<string>((minD, item) => {
+    const d = item.dateRange.firstDate;
+    return !minD || (d && d < minD) ? d : minD;
+  }, '');
+  const windowLatestDate = syncedPanelInfos.reduce<string>((maxD, item) => {
+    const d = item.dateRange.latestDate;
+    return !maxD || (d && d > maxD) ? d : maxD;
+  }, '');
 
   const radius = 86;
   const circumference = 2 * Math.PI * radius;
@@ -377,12 +419,20 @@ export const PublicElectricalLoadingScreen: React.FC<PublicElectricalLoadingScre
               <div className="text-xs font-bold text-white mb-1 leading-snug">
                 Daily Peak Fiber &amp; Conductor Temp
               </div>
-              <div className="text-[10px] text-cyan-300/90 font-mono truncate mb-1" title={p1Info.name}>
+              <div
+                className="text-[10px] text-cyan-300/90 font-mono truncate mb-1"
+                title={p1Synced ? p1Info.name : 'Scanning shared Google Drive folder...'}
+              >
                 <FileSpreadsheet className="w-3 h-3 inline mr-1 text-cyan-400" />
-                {p1Info.name}
+                {p1Synced ? p1Info.name : 'Scanning shared folder...'}
               </div>
-              <div className="text-[10px] text-slate-400 font-mono tabular-nums mb-2.5">
-                {p1Info.totalDates} Dates · Feeds [2.1] &amp; [2.4]
+              <div className="text-[10px] text-slate-400 font-mono tabular-nums mb-0.5">
+                {p1Synced ? `${p1Info.totalDates} Dates · Feeds [2.1] & [2.4]` : 'Syncing live DB · Feeds [2.1] & [2.4]'}
+              </div>
+              <div className="text-[10px] text-cyan-200/80 font-mono tabular-nums mb-2.5">
+                {p1Synced && p1Info.dateRange?.firstDate && p1Info.dateRange?.latestDate
+                  ? `${p1Info.dateRange.firstDate} → ${p1Info.dateRange.latestDate}`
+                  : 'Syncing date range...'}
               </div>
             </div>
             <svg className="h-1.5 w-full rounded-full overflow-hidden bg-slate-800" viewBox="0 0 100 6" preserveAspectRatio="none">
@@ -422,12 +472,20 @@ export const PublicElectricalLoadingScreen: React.FC<PublicElectricalLoadingScre
               <div className="text-xs font-bold text-white mb-1 leading-snug">
                 4-Circuit Daily Max Power DB
               </div>
-              <div className="text-[10px] text-emerald-300/90 font-mono truncate mb-1" title={p2Info.name}>
+              <div
+                className="text-[10px] text-emerald-300/90 font-mono truncate mb-1"
+                title={p2Synced ? p2Info.name : 'Scanning shared Google Drive folder...'}
+              >
                 <FileSpreadsheet className="w-3 h-3 inline mr-1 text-emerald-400" />
-                {p2Info.name}
+                {p2Synced ? p2Info.name : 'Scanning shared folder...'}
               </div>
-              <div className="text-[10px] text-slate-400 font-mono tabular-nums mb-2.5">
-                {p2Info.totalDates} Dates · Feeds [2.4]
+              <div className="text-[10px] text-slate-400 font-mono tabular-nums mb-0.5">
+                {p2Synced ? `${p2Info.totalDates} Dates · Feeds [2.4]` : 'Syncing live DB · Feeds [2.4]'}
+              </div>
+              <div className="text-[10px] text-emerald-200/80 font-mono tabular-nums mb-2.5">
+                {p2Synced && p2Info.dateRange?.firstDate && p2Info.dateRange?.latestDate
+                  ? `${p2Info.dateRange.firstDate} → ${p2Info.dateRange.latestDate}`
+                  : 'Syncing date range...'}
               </div>
             </div>
             <svg className="h-1.5 w-full rounded-full overflow-hidden bg-slate-800" viewBox="0 0 100 6" preserveAspectRatio="none">
@@ -467,12 +525,22 @@ export const PublicElectricalLoadingScreen: React.FC<PublicElectricalLoadingScre
               <div className="text-xs font-bold text-white mb-1 leading-snug">
                 24-Hour Section Daily Profile DB
               </div>
-              <div className="text-[10px] text-purple-300/90 font-mono truncate mb-1" title={p3Info.name}>
+              <div
+                className="text-[10px] text-purple-300/90 font-mono truncate mb-1"
+                title={p3Synced ? p3Info.name : 'Scanning shared Google Drive folder...'}
+              >
                 <FileSpreadsheet className="w-3 h-3 inline mr-1 text-purple-400" />
-                {p3Info.name}
+                {p3Synced ? p3Info.name : 'Scanning shared folder...'}
               </div>
-              <div className="text-[10px] text-slate-400 font-mono tabular-nums mb-2.5">
-                {p3Info.totalDates} Dates · Feeds [2.2], [2.3] &amp; [2.5]
+              <div className="text-[10px] text-slate-400 font-mono tabular-nums mb-0.5">
+                {p3Synced
+                  ? `${p3Info.totalDates} Dates · Feeds [2.2], [2.3] & [2.5]`
+                  : 'Syncing live DB · Feeds [2.2], [2.3] & [2.5]'}
+              </div>
+              <div className="text-[10px] text-purple-200/80 font-mono tabular-nums mb-2.5">
+                {p3Synced && p3Info.dateRange?.firstDate && p3Info.dateRange?.latestDate
+                  ? `${p3Info.dateRange.firstDate} → ${p3Info.dateRange.latestDate}`
+                  : 'Syncing date range...'}
               </div>
             </div>
             <svg className="h-1.5 w-full rounded-full overflow-hidden bg-slate-800" viewBox="0 0 100 6" preserveAspectRatio="none">
@@ -512,12 +580,20 @@ export const PublicElectricalLoadingScreen: React.FC<PublicElectricalLoadingScre
               <div className="text-xs font-bold text-white mb-1 leading-snug">
                 Operation Condition DB (4 Sheets)
               </div>
-              <div className="text-[10px] text-amber-300/90 font-mono truncate mb-1" title={p4Info.name}>
+              <div
+                className="text-[10px] text-amber-300/90 font-mono truncate mb-1"
+                title={p4Synced ? p4Info.name : 'Scanning shared Google Drive folder...'}
+              >
                 <FileSpreadsheet className="w-3 h-3 inline mr-1 text-amber-400" />
-                {p4Info.name}
+                {p4Synced ? p4Info.name : 'Scanning shared folder...'}
               </div>
-              <div className="text-[10px] text-slate-400 font-mono tabular-nums mb-2.5">
-                {p4Info.totalDates} Dates · Feeds [2.6] Chart 1
+              <div className="text-[10px] text-slate-400 font-mono tabular-nums mb-0.5">
+                {p4Synced ? `${p4Info.totalDates} Dates · Feeds [2.6] Chart 1` : 'Syncing live DB · Feeds [2.6] Chart 1'}
+              </div>
+              <div className="text-[10px] text-amber-200/80 font-mono tabular-nums mb-2.5">
+                {p4Synced && p4Info.dateRange?.firstDate && p4Info.dateRange?.latestDate
+                  ? `${p4Info.dateRange.firstDate} → ${p4Info.dateRange.latestDate}`
+                  : 'Syncing date range...'}
               </div>
             </div>
             <svg className="h-1.5 w-full rounded-full overflow-hidden bg-slate-800" viewBox="0 0 100 6" preserveAspectRatio="none">
@@ -557,12 +633,20 @@ export const PublicElectricalLoadingScreen: React.FC<PublicElectricalLoadingScre
               <div className="text-xs font-bold text-white mb-1 leading-snug">
                 30-Min Load Curve DB (48 Slots)
               </div>
-              <div className="text-[10px] text-sky-300/90 font-mono truncate mb-1" title={p5Info.name}>
+              <div
+                className="text-[10px] text-sky-300/90 font-mono truncate mb-1"
+                title={p5Synced ? p5Info.name : 'Scanning shared Google Drive folder...'}
+              >
                 <FileSpreadsheet className="w-3 h-3 inline mr-1 text-sky-400" />
-                {p5Info.name}
+                {p5Synced ? p5Info.name : 'Scanning shared folder...'}
               </div>
-              <div className="text-[10px] text-slate-400 font-mono tabular-nums mb-2.5">
-                {p5Info.totalDates} Dates · Feeds [2.6] Chart 2
+              <div className="text-[10px] text-slate-400 font-mono tabular-nums mb-0.5">
+                {p5Synced ? `${p5Info.totalDates} Dates · Feeds [2.6] Chart 2` : 'Syncing live DB · Feeds [2.6] Chart 2'}
+              </div>
+              <div className="text-[10px] text-sky-200/80 font-mono tabular-nums mb-2.5">
+                {p5Synced && p5Info.dateRange?.firstDate && p5Info.dateRange?.latestDate
+                  ? `${p5Info.dateRange.firstDate} → ${p5Info.dateRange.latestDate}`
+                  : 'Syncing date range...'}
               </div>
             </div>
             <svg className="h-1.5 w-full rounded-full overflow-hidden bg-slate-800" viewBox="0 0 100 6" preserveAspectRatio="none">
@@ -577,8 +661,9 @@ export const PublicElectricalLoadingScreen: React.FC<PublicElectricalLoadingScre
         <div className="flex items-center gap-2 text-xs font-mono tabular-nums text-slate-400">
           <Database className="w-4 h-4 text-cyan-400" />
           <span>
-            ACTIVE TELEMETRY WINDOW: {p3Info.dateRange.firstDate || '2025-07-01'} TO{' '}
-            {p4Info.dateRange.latestDate || p3Info.dateRange.latestDate || '2026-10-26'}
+            {windowFirstDate && windowLatestDate
+              ? `ACTIVE TELEMETRY WINDOW: ${windowFirstDate} TO ${windowLatestDate}`
+              : 'ACTIVE TELEMETRY WINDOW: SYNCHRONIZING LIVE DATABASES...'}
           </span>
           {roundedPct >= 100 && (
             <>

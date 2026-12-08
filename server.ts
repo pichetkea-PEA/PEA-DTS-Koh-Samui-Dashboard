@@ -2424,6 +2424,8 @@ async function scanAndSyncThreePublicSharedFolders(options?: {
   panel5Url?: string;
   authHeader?: string;
   forceDownload?: boolean;
+  onlyPanels?: Array<'panel1' | 'panel2' | 'panel3'>;
+  skipPage26?: boolean;
 }): Promise<{
   success: boolean;
   scannedAt: string;
@@ -2436,7 +2438,10 @@ async function scanAndSyncThreePublicSharedFolders(options?: {
   page26?: any;
 }> {
   if (activePublicFolderSyncPromise) {
-    return activePublicFolderSyncPromise;
+    if (!options?.onlyPanels?.length) {
+      return activePublicFolderSyncPromise;
+    }
+    await activePublicFolderSyncPromise.catch(() => null);
   }
 
   activePublicFolderSyncPromise = (async () => {
@@ -2479,11 +2484,15 @@ async function scanAndSyncThreePublicSharedFolders(options?: {
         DEFAULT_PAGE26_LOAD_CURVE_FOLDER_URL;
       const authHeader = options?.authHeader || '';
 
-      // 1. Scan all 3 primary shared Google Drive folders concurrently (Folders 4 & 5 scanned via scanAndSyncPage26SharedFolders)
+      const wantP1 = !options?.onlyPanels?.length || options.onlyPanels.includes('panel1');
+      const wantP2 = !options?.onlyPanels?.length || options.onlyPanels.includes('panel2');
+      const wantP3 = !options?.onlyPanels?.length || options.onlyPanels.includes('panel3');
+
+      // 1. Scan requested primary shared Google Drive folders concurrently
       const [scan1, scan2, scan3] = await Promise.all([
-        scanSharedDriveFolderMetadata(panel1Url, 'xlsx', authHeader),
-        scanSharedDriveFolderMetadata(panel2Url, 'csv', authHeader),
-        scanSharedDriveFolderMetadata(panel3Url, 'xlsx', authHeader),
+        wantP1 ? scanSharedDriveFolderMetadata(panel1Url, 'xlsx', authHeader) : Promise.resolve(null),
+        wantP2 ? scanSharedDriveFolderMetadata(panel2Url, 'csv', authHeader) : Promise.resolve(null),
+        wantP3 ? scanSharedDriveFolderMetadata(panel3Url, 'xlsx', authHeader) : Promise.resolve(null),
       ]);
 
       // Also verify that compactSectionProfileAllDates in memory is populated and matches panel3
@@ -2497,27 +2506,30 @@ async function scanAndSyncThreePublicSharedFolders(options?: {
 
       const forceDl = Boolean(options?.forceDownload);
       const p1Changed =
-        forceDl ||
-        !currentDb?.panel1?.records?.length ||
-        hasPanelDatabaseChanged(scan1, currentDb?.panel1?.info);
+        wantP1 &&
+        (forceDl ||
+          !currentDb?.panel1?.records?.length ||
+          hasPanelDatabaseChanged(scan1, currentDb?.panel1?.info));
 
       const p2Changed =
-        forceDl ||
-        !currentDb?.panel2?.peaks?.length ||
-        currentDb?.panel2?.peaks?.[0]?.ckt3AtPeakMW === undefined ||
-        hasPanelDatabaseChanged(scan2, currentDb?.panel2?.info);
+        wantP2 &&
+        (forceDl ||
+          !currentDb?.panel2?.peaks?.length ||
+          currentDb?.panel2?.peaks?.[0]?.ckt3AtPeakMW === undefined ||
+          hasPanelDatabaseChanged(scan2, currentDb?.panel2?.info));
 
       const p3Changed =
-        forceDl ||
-        !allDatesPopulated ||
-        !currentDb?.panel3?.records?.length ||
-        hasPanelDatabaseChanged(scan3, currentDb?.panel3?.info);
+        wantP3 &&
+        (forceDl ||
+          !allDatesPopulated ||
+          !currentDb?.panel3?.records?.length ||
+          hasPanelDatabaseChanged(scan3, currentDb?.panel3?.info));
 
       let p1Updated = false;
       let p2Updated = false;
       let p3Updated = false;
 
-      // 2. Download and parse any panel where a change or newer file was detected
+      // 2. Download and parse any requested panel where a change or newer file was detected
       if (p1Changed && scan1) {
         try {
           const buf1 = await downloadDriveFileWithCache(scan1, authHeader, forceDl);
@@ -2615,17 +2627,19 @@ async function scanAndSyncThreePublicSharedFolders(options?: {
         }
       }
 
-      // Also scan & sync Folders 4 & 5 (Page 2.6 Operation Condition & 30-Min Load Curve) concurrently
+      // Also scan & sync Folders 4 & 5 (Page 2.6 Operation Condition & 30-Min Load Curve) unless skipped
       let p26SyncRes: any = null;
-      try {
-        p26SyncRes = await scanAndSyncPage26SharedFolders({
-          opCondFolderUrl: panel4Url,
-          loadCurveFolderUrl: panel5Url,
-          authHeader,
-          forceDownload: forceDl,
-        });
-      } catch (e) {
-        console.warn('Auto-sync Page 2.6 folders warning:', e);
+      if (!options?.skipPage26) {
+        try {
+          p26SyncRes = await scanAndSyncPage26SharedFolders({
+            opCondFolderUrl: panel4Url,
+            loadCurveFolderUrl: panel5Url,
+            authHeader,
+            forceDownload: forceDl,
+          });
+        } catch (e) {
+          console.warn('Auto-sync Page 2.6 folders warning:', e);
+        }
       }
 
       const p1Info = currentDb?.panel1?.info || {};
@@ -2708,6 +2722,8 @@ app.post('/api/scan-and-sync-public-folders', async (req, res) => {
       panel5Url: req.body?.panel5Url,
       authHeader,
       forceDownload: Boolean(req.body?.force),
+      onlyPanels: Array.isArray(req.body?.onlyPanels) ? req.body.onlyPanels : undefined,
+      skipPage26: Boolean(req.body?.skipPage26),
     });
     return res.json(result);
   } catch (err: any) {
@@ -2718,12 +2734,43 @@ app.post('/api/scan-and-sync-public-folders', async (req, res) => {
   }
 });
 
-app.get('/api/public-default-databases', (_req, res) => {
+app.get('/api/public-default-databases', (req, res) => {
   try {
+    const requestedPanel = req.query.panel ? String(req.query.panel) : '';
+    const stripDofs = String(req.query.stripDofs || '') === '1';
+
     if (!cachedPublicDefaultDbResponseJson && fs.existsSync(PUBLIC_DEFAULT_DB_FILE)) {
       const raw = fs.readFileSync(PUBLIC_DEFAULT_DB_FILE, 'utf-8');
       cachedPublicDefaultDbResponseJson = `{"success":true,"data":${raw}}`;
     }
+
+    if (requestedPanel && cachedPublicDefaultDbResponseJson) {
+      const parsed = JSON.parse(cachedPublicDefaultDbResponseJson);
+      const dbData = parsed?.data || {};
+      if (requestedPanel === 'panel1' && dbData.panel1) {
+        let p1 = dbData.panel1;
+        if (stripDofs && Array.isArray(p1.records) && p1.records.length > 0) {
+          const allDates: string[] = p1.config?.availableDates || [];
+          const keepDatesSet = new Set(allDates.slice(-3));
+          p1 = {
+            ...p1,
+            records: p1.records.map((r: any) => {
+              if (keepDatesSet.has(r.date)) return r;
+              const { dofTfMax: _a, dofTcMax: _b, dofTimeMax: _c, ...rest } = r;
+              return rest;
+            }),
+          };
+        }
+        return res.json({ success: true, data: { panel1: p1 } });
+      }
+      if (requestedPanel === 'panel2' && dbData.panel2) {
+        return res.json({ success: true, data: { panel2: dbData.panel2 } });
+      }
+      if (requestedPanel === 'panel3' && dbData.panel3) {
+        return res.json({ success: true, data: { panel3: dbData.panel3 } });
+      }
+    }
+
     if (cachedPublicDefaultDbResponseJson) {
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       return res.send(cachedPublicDefaultDbResponseJson);
@@ -3207,40 +3254,51 @@ async function scanAndSyncPage26SharedFolders(options?: {
   loadCurveFolderUrl?: string;
   authHeader?: string;
   forceDownload?: boolean;
+  onlyTarget?: 'opcond' | 'loadcurve';
 }) {
-  if (activePage26SyncPromise) return activePage26SyncPromise;
+  if (activePage26SyncPromise) {
+    if (!options?.onlyTarget) return activePage26SyncPromise;
+    await activePage26SyncPromise.catch(() => null);
+  }
 
   activePage26SyncPromise = (async () => {
     try {
+      if (!cachedPage26OpCondData || !cachedPage26LoadCurveData) {
+        hydratePage26CachesFromStaticBundle();
+      }
       const opCondFolderUrl = options?.opCondFolderUrl || DEFAULT_PAGE26_OP_COND_FOLDER_URL;
       const loadCurveFolderUrl = options?.loadCurveFolderUrl || DEFAULT_PAGE26_LOAD_CURVE_FOLDER_URL;
       const authHeader = options?.authHeader || '';
       const forceDl = Boolean(options?.forceDownload);
+      const wantOp = !options?.onlyTarget || options.onlyTarget === 'opcond';
+      const wantLc = !options?.onlyTarget || options.onlyTarget === 'loadcurve';
 
       const [scanOp, scanLc] = await Promise.all([
-        scanSharedDriveFolderMetadata(opCondFolderUrl, 'xlsx', authHeader),
-        scanSharedDriveFolderMetadata(loadCurveFolderUrl, 'xlsx', authHeader),
+        wantOp ? scanSharedDriveFolderMetadata(opCondFolderUrl, 'xlsx', authHeader) : Promise.resolve(null),
+        wantLc ? scanSharedDriveFolderMetadata(loadCurveFolderUrl, 'xlsx', authHeader) : Promise.resolve(null),
       ]);
 
       const opChanged =
-        forceDl ||
-        !cachedPage26OpCondData?.dates?.length ||
-        (scanOp &&
-          (scanOp.fileId !== cachedPage26OpCondData.fileId ||
-            scanOp.fileName !== cachedPage26OpCondData.fileName ||
-            (scanOp.fileSize > 0 &&
-              cachedPage26OpCondData.fileSize &&
-              scanOp.fileSize !== cachedPage26OpCondData.fileSize)));
+        wantOp &&
+        (forceDl ||
+          !cachedPage26OpCondData?.dates?.length ||
+          (scanOp &&
+            (scanOp.fileId !== cachedPage26OpCondData.fileId ||
+              scanOp.fileName !== cachedPage26OpCondData.fileName ||
+              (scanOp.fileSize > 0 &&
+                cachedPage26OpCondData.fileSize &&
+                scanOp.fileSize !== cachedPage26OpCondData.fileSize))));
 
       const lcChanged =
-        forceDl ||
-        !cachedPage26LoadCurveData?.dates?.length ||
-        (scanLc &&
-          (scanLc.fileId !== cachedPage26LoadCurveData.fileId ||
-            scanLc.fileName !== cachedPage26LoadCurveData.fileName ||
-            (scanLc.fileSize > 0 &&
-              cachedPage26LoadCurveData.fileSize &&
-              scanLc.fileSize !== cachedPage26LoadCurveData.fileSize)));
+        wantLc &&
+        (forceDl ||
+          !cachedPage26LoadCurveData?.dates?.length ||
+          (scanLc &&
+            (scanLc.fileId !== cachedPage26LoadCurveData.fileId ||
+              scanLc.fileName !== cachedPage26LoadCurveData.fileName ||
+              (scanLc.fileSize > 0 &&
+                cachedPage26LoadCurveData.fileSize &&
+                scanLc.fileSize !== cachedPage26LoadCurveData.fileSize))));
 
       let opUpdated = false;
       let lcUpdated = false;
@@ -3359,16 +3417,21 @@ app.get('/api/page26-sync', async (req, res) => {
 app.post('/api/page26-sync', async (req, res) => {
   try {
     const authHeader = req.headers.authorization || (req.body?.token ? `Bearer ${req.body.token}` : '');
+    const onlyTarget =
+      req.body?.onlyTarget === 'opcond' || req.body?.onlyTarget === 'loadcurve'
+        ? req.body.onlyTarget
+        : undefined;
     const syncRes = await scanAndSyncPage26SharedFolders({
       opCondFolderUrl: req.body?.opCondFolderUrl,
       loadCurveFolderUrl: req.body?.loadCurveFolderUrl,
       authHeader,
       forceDownload: Boolean(req.body?.force),
+      onlyTarget,
     });
     return res.json({
       ...syncRes,
-      opCondData: cachedPage26OpCondData,
-      loadCurveData: cachedPage26LoadCurveData,
+      opCondData: onlyTarget === 'loadcurve' ? undefined : cachedPage26OpCondData,
+      loadCurveData: onlyTarget === 'opcond' ? undefined : cachedPage26LoadCurveData,
     });
   } catch (err: any) {
     return res.status(500).json({
