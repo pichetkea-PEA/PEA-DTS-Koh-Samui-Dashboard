@@ -2976,9 +2976,14 @@ export function parseUploadedDatabaseForUpdate(
     if (typeof input !== 'string') {
       const wb = XLSX.read(input, {
         type: 'array',
+        dense: true,
+        cellStyles: false,
+        cellHTML: false,
+        cellFormula: false,
       });
       wb.SheetNames.forEach((sName, sheetIdx) => {
         const sheet = wb.Sheets[sName];
+        if (!sheet) return;
         const sheetSecCandidate = sName
           .replace(/^(Sec_|Zone_|Section_|Sec\s+|Zone\s+)/i, '')
           .trim();
@@ -2989,18 +2994,21 @@ export function parseUploadedDatabaseForUpdate(
         const sheetSecId = validSectionIds.has(sheetSecCandidate)
           ? sheetSecCandidate
           : fallbackSecId;
-        const sheetRows = XLSX.utils.sheet_to_json<any>(sheet, { defval: '' });
         const rawMatrix = XLSX.utils.sheet_to_json<any[]>(sheet, { header: 1, defval: '' });
-        for (let rIdx = 0; rIdx < sheetRows.length; rIdx++) {
-          const sr = sheetRows[rIdx];
+        const headers = Array.isArray(rawMatrix[0]) ? rawMatrix[0].map((h) => String(h || '').trim()) : [];
+        for (let rIdx = 1; rIdx < rawMatrix.length; rIdx++) {
+          const cols = rawMatrix[rIdx];
+          if (!Array.isArray(cols) || cols.length === 0) continue;
+          const sr: Record<string, any> = { _colValues: cols };
+          for (let c = 0; c < headers.length; c++) {
+            if (headers[c]) sr[headers[c]] = cols[c] ?? '';
+          }
           if (sheetSecId) {
             sr._sheetSecId = sheetSecId;
           }
-          if (Array.isArray(rawMatrix[rIdx + 1])) {
-            sr._colValues = rawMatrix[rIdx + 1];
-          }
           rawRows.push(sr);
         }
+        delete wb.Sheets[sName];
       });
     } else {
       const lines = input.split(/\r?\n/);
@@ -3565,9 +3573,14 @@ export function parseUploadedSectionDailyProfileDatabase(
     if (typeof input !== 'string') {
       const wb = XLSX.read(input, {
         type: 'array',
+        dense: true,
+        cellStyles: false,
+        cellHTML: false,
+        cellFormula: false,
       });
       wb.SheetNames.forEach((sName, sheetIdx) => {
         const sheet = wb.Sheets[sName];
+        if (!sheet) return;
         const sheetSecCandidate = sName
           .replace(/^(Sec_|Zone_|Section_|Sec\s+|Zone\s+)/i, '')
           .trim();
@@ -3583,6 +3596,7 @@ export function parseUploadedSectionDailyProfileDatabase(
           if (sheetSecId) sr._sheetSecId = sheetSecId;
           rawRows.push(sr);
         }
+        delete wb.Sheets[sName];
       });
     } else {
       const lines = input.split(/\r?\n/);

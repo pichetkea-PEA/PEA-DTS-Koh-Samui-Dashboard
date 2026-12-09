@@ -1202,37 +1202,37 @@ export const PublicHeatMapPage: React.FC<PublicHeatMapPageProps> = ({
     <div className="space-y-3 animate-in fade-in duration-300">
       {/* Top Filter and Context Bar (Minimizable to expand Heat Map Chart size) */}
       {isTopPanelMinimized || isEmbedMode ? (
-        <div className="bg-slate-900/90 backdrop-blur-xl px-4 py-2.5 rounded-2xl border border-cyan-500/20 shadow-[0_4px_20px_rgba(6,182,212,0.06)] flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono">
-            <span className="p-1.5 rounded-lg bg-rose-950/60 text-rose-400 border border-rose-500/30">
-              <MapPin className="w-4 h-4" />
+        <div className={`bg-slate-900/90 backdrop-blur-xl rounded-2xl border border-cyan-500/20 shadow-[0_4px_20px_rgba(6,182,212,0.06)] flex flex-wrap items-center justify-between gap-2 w-full max-w-full ${isMobileView ? 'px-2.5 py-2' : 'px-4 py-2.5 gap-3'}`}>
+          <div className={`flex flex-wrap items-center font-mono min-w-0 ${isMobileView ? 'gap-1.5 text-[10px]' : 'gap-2.5 text-xs'}`}>
+            <span className={`${isMobileView ? 'p-1' : 'p-1.5'} rounded-lg bg-rose-950/60 text-rose-400 border border-rose-500/30 shrink-0`}>
+              <MapPin className={isMobileView ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
             </span>
-            <span className="font-black text-slate-100 tracking-tight">
-              [2.1] DAILY MAXIMUM HEAT MAP CHART
+            <span className="font-black text-slate-100 tracking-tight truncate">
+              {isMobileView ? '[2.1] HEAT MAP' : '[2.1] DAILY MAXIMUM HEAT MAP CHART'}
             </span>
 
             {/* Interactive Calendar Date Selector directly accessible in Minimized & Embed Mode */}
-            <div className="flex items-center gap-1.5 bg-slate-950 px-2.5 py-1 rounded-xl border border-cyan-500/30">
-              <Calendar className="w-3.5 h-3.5 text-cyan-400" />
-              <span className="text-[11px] text-slate-400 font-mono">DATE:</span>
+            <div className={`flex items-center gap-1 bg-slate-950 rounded-xl border border-cyan-500/30 ${isMobileView ? 'px-2 py-0.5' : 'px-2.5 py-1 gap-1.5'}`}>
+              <Calendar className={isMobileView ? 'w-3 h-3 text-cyan-400' : 'w-3.5 h-3.5 text-cyan-400'} />
+              {!isMobileView && <span className="text-[11px] text-slate-400 font-mono">DATE:</span>}
               <input
                 type="date"
                 value={selectedDate}
                 min={availableDates[0] || undefined}
                 max={availableDates[availableDates.length - 1] || undefined}
                 onChange={(e) => setSelectedDate(resolveCalendarDate(e.target.value, selectedDate))}
-                className="text-xs font-mono font-bold text-cyan-300 bg-slate-900/90 px-2 py-0.5 rounded-lg border border-cyan-500/30 outline-none focus:border-cyan-400 cursor-pointer [color-scheme:dark]"
+                className={`${isMobileView ? 'text-[10px] px-1.5 py-0.5' : 'text-xs px-2 py-0.5'} font-mono font-bold text-cyan-300 bg-slate-900/90 rounded-lg border border-cyan-500/30 outline-none focus:border-cyan-400 cursor-pointer [color-scheme:dark]`}
               />
             </div>
 
-            <span className="px-2 py-0.5 rounded-md bg-rose-950/50 border border-rose-500/30 text-rose-300 font-bold">
-              Peak Tf: {summaryStats.maxTf > 0 ? `${summaryStats.maxTf.toFixed(1)} °C` : '-'}
+            <span className={`${isMobileView ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-0.5'} rounded-md bg-rose-950/50 border border-rose-500/30 text-rose-300 font-bold`}>
+              {isMobileView ? 'Tf:' : 'Peak Tf:'} {summaryStats.maxTf > 0 ? `${summaryStats.maxTf.toFixed(1)}°C` : '-'}
             </span>
-            <span className="px-2 py-0.5 rounded-md bg-amber-950/50 border border-amber-500/30 text-amber-300 font-bold">
-              Peak Tc: {summaryStats.maxTc > 0 ? `${summaryStats.maxTc.toFixed(1)} °C` : '-'}
+            <span className={`${isMobileView ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-0.5'} rounded-md bg-amber-950/50 border border-amber-500/30 text-amber-300 font-bold`}>
+              {isMobileView ? 'Tc:' : 'Peak Tc:'} {summaryStats.maxTc > 0 ? `${summaryStats.maxTc.toFixed(1)}°C` : '-'}
             </span>
-            <span className="px-2 py-0.5 rounded-md bg-cyan-950/50 border border-cyan-500/30 text-cyan-300 font-bold">
-              Power: {summaryStats.totalPowerMW > 0 ? `${summaryStats.totalPowerMW.toFixed(1)} MW` : '-'}
+            <span className={`${isMobileView ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-0.5'} rounded-md bg-cyan-950/50 border border-cyan-500/30 text-cyan-300 font-bold`}>
+              {isMobileView ? 'Pwr:' : 'Power:'} {summaryStats.totalPowerMW > 0 ? `${summaryStats.totalPowerMW.toFixed(1)} MW` : '-'}
             </span>
           </div>
 
@@ -1240,12 +1240,12 @@ export const PublicHeatMapPage: React.FC<PublicHeatMapPageProps> = ({
             <button
               type="button"
               onClick={() => setIsTopPanelMinimized(false)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/40 text-xs font-mono font-bold transition-all cursor-pointer shadow-[0_0_12px_rgba(6,182,212,0.2)]"
+              className={`inline-flex items-center gap-1 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/40 font-mono font-bold transition-all cursor-pointer shadow-[0_0_12px_rgba(6,182,212,0.2)] ${isMobileView ? 'px-2 py-1 text-[10px]' : 'px-3 py-1.5 text-xs gap-1.5'}`}
               title="Expand Filter and KPI Panel"
             >
-              <Maximize2 className="w-3.5 h-3.5" />
-              <span>Show Filter &amp; KPI Panel</span>
-              <ChevronDown className="w-3.5 h-3.5" />
+              <Maximize2 className={isMobileView ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+              <span>{isMobileView ? 'Filters & KPI' : 'Show Filter & KPI Panel'}</span>
+              <ChevronDown className={isMobileView ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
             </button>
           )}
         </div>

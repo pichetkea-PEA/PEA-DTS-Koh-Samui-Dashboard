@@ -2505,6 +2505,12 @@ export default function App() {
 
   const isPublicView = needsAuth || adminViewMode === 'public';
 
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.body.style.backgroundColor = isPublicView || isEmbedHeatmap ? '#070b14' : '#f8fafc';
+    }
+  }, [isPublicView, isEmbedHeatmap]);
+
   const [isRefreshingPublicData, setIsRefreshingPublicData] = useState(true);
   const [refreshProgress, setRefreshProgress] = useState<number>(0);
   const [showPublicChargingScreen, setShowPublicChargingScreen] = useState<boolean>(() => !isEmbedHeatmap);
@@ -2596,7 +2602,7 @@ export default function App() {
   };
 
   return (
-    <div className={`min-h-screen flex flex-col font-sans antialiased transition-colors ${
+    <div className={`min-h-screen w-full max-w-full overflow-x-clip flex flex-col font-sans antialiased transition-colors ${
       isPublicView
         ? 'bg-[#070b14] text-slate-100 selection:bg-cyan-500 selection:text-slate-950'
         : 'bg-slate-100/60 text-slate-900'
@@ -2692,8 +2698,8 @@ export default function App() {
             isEmbedHeatmap
               ? 'flex flex-col w-full'
               : viewDeviceMode === 'mobile'
-                ? 'flex flex-col w-full max-w-[560px] mx-auto md:border-x md:border-cyan-500/20 md:shadow-[0_0_45px_rgba(6,182,212,0.08)]'
-                : 'flex flex-row min-w-[1120px] lg:min-w-0 overflow-x-auto'
+                ? 'flex flex-col w-full max-w-full md:max-w-[560px] mx-auto overflow-x-clip md:border-x md:border-cyan-500/20 md:shadow-[0_0_45px_rgba(6,182,212,0.08)]'
+                : 'flex flex-row w-full md:min-w-[1120px] lg:min-w-0 overflow-x-auto'
           }`}
         >
           {!isEmbedHeatmap && (
@@ -2729,7 +2735,7 @@ export default function App() {
               isEmbedHeatmap
                 ? 'p-2 sm:p-3 space-y-2'
                 : viewDeviceMode === 'mobile'
-                  ? 'px-2.5 py-3 space-y-4'
+                  ? 'px-2 py-2.5 space-y-3'
                   : 'max-w-[1880px] px-2.5 sm:px-4 lg:px-6 py-4 sm:py-5 space-y-5'
             }`}
           >

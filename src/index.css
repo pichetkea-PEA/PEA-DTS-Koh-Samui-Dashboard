@@ -1,6 +1,13 @@
 @import "tailwindcss";
 @import "leaflet/dist/leaflet.css";
 
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+  background-color: #070b14;
+}
+
 /* Custom sleek scrollbars */
 .custom-scrollbar::-webkit-scrollbar {
   width: 7px;

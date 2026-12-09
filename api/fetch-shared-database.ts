@@ -31,23 +31,23 @@ export const DEFAULT_SHARED_FOLDERS: Record<string, { folderId: string; url: str
 const KNOWN_FOLDER_FILES: Record<string, { id: string; name: string }> = {
   '1CMSH2f5hAl0N6F3PHhpr9mwStcX29kgS': {
     id: '1Ya1JFd4CuINtfrbfH0H1KiZG10qf6xJ0',
-    name: 'DTS_Circuit3_19Sheets_Updated_2021-11-28_to_2026-10-31.xlsx',
+    name: 'DTS_Circuit3_19Sheets_Updated_2021-11-28_to_2026-12-07.xlsx',
   },
   '1jqS95Z-nF1SivlJFuka8CcIKiyFBMrZ6': {
     id: '1xdb2zFsdWDkWeAOr7VYYvVv9ovlKz3vN',
-    name: 'Daily_Maximum_Power_Consumption_Database_Updated_2026-10-26_to_2026-10-31.csv',
+    name: 'Daily_Maximum_Power_Consumption_Database_Updated_2026-12-03_to_2026-12-07.csv',
   },
   '15rgLYl3V7sqPDNPY8zOLEz9eDBtZLj2_': {
-    id: '1Lt8jRjIpQJ1D0r7az7cNZ2ey_noOUZeE',
-    name: 'DTS_Section_Daily_Profile_19Sheets_Updated_2021-11-28_to_2026-10-31.xlsx',
+    id: '1Q8NmlsPhj2RAMChfg74HaNOuZShBfYhO',
+    name: 'DTS_Section_Daily_Profile_19Sheets_Updated_2021-11-28_to_2026-12-07.xlsx',
   },
   '1xGm5ZH9mkNQhTAuXmmBCsCnORL0un4nE': {
     id: '1U8JX9NmtNmO7Xw8CmsZ8yoGuu32NlRb1',
-    name: 'Power_Operating_Condition_Database_Updated_2026-10-26_to_2026-10-31.xlsx',
+    name: 'Power_Operating_Condition_Database_Updated_2026-12-03_to_2026-12-07.xlsx',
   },
   '1OCCulyWoTU5hnRltkH9J7ZcsNdXDbCeo': {
     id: '1nae0hRouMpxNT8kYb9YARnlXQIDVvVwv',
-    name: 'Hourly_Load_Curve_Database_Updated_2026-10-26_to_2026-10-31.xlsx',
+    name: 'Hourly_Load_Curve_Database_Updated_2026-12-03_to_2026-12-07.xlsx',
   },
 };
 
@@ -231,17 +231,22 @@ export default async function handler(
         scanSingleDriveFolder(extractFid(lcUrl, DEFAULT_SHARED_FOLDERS.page26LoadCurve.folderId), 'xlsx', authHeader),
       ]);
 
+      const foldersObj = {
+        panel1,
+        panel2,
+        panel3,
+        page26OpCond,
+        page26LoadCurve,
+      };
+
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json');
       res.end(
         JSON.stringify({
           success: true,
           scannedAt: new Date().toISOString(),
-          panel1,
-          panel2,
-          panel3,
-          page26OpCond,
-          page26LoadCurve,
+          folders: foldersObj,
+          ...foldersObj,
         })
       );
       return;
