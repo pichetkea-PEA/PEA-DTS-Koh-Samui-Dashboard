@@ -497,11 +497,12 @@ function extractTimeFromFilenameOrHeader(
   return providedTimeStr || headerTimeStr || '';
 }
 
-function extractHourNumberFromTime(timeStr: string): number {
-  const matchRange = timeStr.match(/^(\d{2})\./); // For "HH.01 - ..."
+function extractHourNumberFromTime(timeStr: string | undefined): number {
+  const s = String(timeStr || '');
+  const matchRange = s.match(/^(\d{2})\./); // For "HH.01 - ..."
   if (matchRange) return parseInt(matchRange[1], 10);
 
-  const matchOld = timeStr.match(/^(\d{1,2}):/); // For "HH:00"
+  const matchOld = s.match(/^(\d{1,2}):/); // For "HH:00"
   if (matchOld) return parseInt(matchOld[1], 10);
 
   return 0;
@@ -2519,7 +2520,10 @@ function buildDenseProfileWorksheet(
   sRows: SectionDailyProfileRow[],
   colOrder: string[]
 ): XLSX.WorkSheet {
-  const ws: XLSX.WorkSheet = {};
+  // CRITICAL: In SheetJS xlsx@0.18.5, dense worksheets MUST be an Array (Array.isArray(ws) === true),
+  // NOT a plain object {}. XLSX.write checks Array.isArray(ws) to decide whether to read dense rows
+  // (ws[r][c]) vs A1-keyed cells (ws['A1']). Using {} caused XLSX.write to emit empty sheets.
+  const ws: any = [];
   if (sRows.length === 0) {
     ws[0] = [
       { t: 's', v: 'Sheet_Section_ID' },
@@ -2530,7 +2534,7 @@ function buildDenseProfileWorksheet(
       { t: 's', v: sec.name },
     ];
     ws['!ref'] = 'A1:B2';
-    return ws;
+    return ws as XLSX.WorkSheet;
   }
 
   const colCount = colOrder.length;
@@ -2564,7 +2568,7 @@ function buildDenseProfileWorksheet(
     s: { r: 0, c: 0 },
     e: { r: sRows.length, c: Math.max(0, colCount - 1) },
   });
-  return ws;
+  return ws as XLSX.WorkSheet;
 }
 
 export function exportSectionDailyProfileToXlsxBuffer(
