@@ -1457,6 +1457,7 @@ export interface ParsedExistingDailyProfileFile {
   fileName: string;
   fileFormat: 'xlsx' | 'csv';
   rowsBySection: Map<string, SectionDailyProfileRow[]>;
+  columnOrderBySection?: Map<string, string[]>;
   existingValidDates: string[];
   datesWithMissingPower: string[];
   allRowDates: string[];
@@ -1467,11 +1468,13 @@ export interface ParsedExistingDailyProfileFile {
 
 export interface GeneratedDatabaseResult {
   csvText: string;
+  csvBlob?: Blob;
   xlsxBuffer: Uint8Array;
   recordCount: number;
   sheetCount: number;
   dateKeys: string[];
   filenameBase: string;
+  updatedProfileDb?: ParsedExistingDailyProfileFile;
 }
 
 export function parseTimeStrToMinutes(timeStr?: string): number | null {
@@ -2247,7 +2250,9 @@ export function computeSectionDailyProfileRows(
             }
 
             row[`Tf_DOF_${dofKey}m_C`] = tfVal;
-            row[`Tc_DOF_${dofKey}m_C`] = tcVal;
+            if (tcVal !== '') {
+              row[`Tc_DOF_${dofKey}m_C`] = tcVal;
+            }
 
             if (tfVal > maxTfInHour) {
               maxTfInHour = tfVal;
@@ -2258,9 +2263,6 @@ export function computeSectionDailyProfileRows(
             if (tcVal !== '' && tcVal > maxTcInHour) {
               maxTcInHour = tcVal;
             }
-          } else {
-            row[`Tf_DOF_${dofKey}m_C`] = '';
-            row[`Tc_DOF_${dofKey}m_C`] = '';
           }
         }
 
@@ -2268,42 +2270,33 @@ export function computeSectionDailyProfileRows(
           if (!peakFlow || (peakFlow.pCkt3 === 0 && (peakFlow.pTotal ?? 0) === 0)) {
             peakFlow = lookupCoincidentPowerForHourlyProfile(powerSummary, peakTime || hourStr, h);
           }
-          row.Section_Max_Tf_C = maxTfInHour !== -Infinity ? Number(maxTfInHour.toFixed(2)) : '';
-          row.Section_Max_Tc_C = maxTcInHour !== -Infinity ? Number(maxTcInHour.toFixed(2)) : '';
-          row.Section_Max_DOF_m = peakDof !== '' ? Number(Number(peakDof).toFixed(2)) : '';
-          row.Hourly_Peak_Time = peakTime;
-          row.Power_Ckt3_MW =
-            peakFlow?.pCkt3 !== null && peakFlow?.pCkt3 !== undefined
-              ? Number(peakFlow.pCkt3.toFixed(2))
-              : '';
-          row.Power_Ckt2_MW =
-            peakFlow?.pCkt2 !== null && peakFlow?.pCkt2 !== undefined
-              ? Number(peakFlow.pCkt2.toFixed(2))
-              : '';
-          row.Power_33NKT_MW =
-            peakFlow?.p33Nkt !== null && peakFlow?.p33Nkt !== undefined
-              ? Number(peakFlow.p33Nkt.toFixed(2))
-              : '';
-          row.Power_33Oil_MW =
-            peakFlow?.p33Oil !== null && peakFlow?.p33Oil !== undefined
-              ? Number(peakFlow.p33Oil.toFixed(2))
-              : '';
-          row.Total_Power_MW =
-            peakFlow?.pTotal !== null && peakFlow?.pTotal !== undefined
-              ? Number(peakFlow.pTotal.toFixed(2))
-              : '';
+          if (maxTfInHour !== -Infinity) row.Section_Max_Tf_C = Number(maxTfInHour.toFixed(2));
+          if (maxTcInHour !== -Infinity) row.Section_Max_Tc_C = Number(maxTcInHour.toFixed(2));
+          if (peakDof !== '') row.Section_Max_DOF_m = Number(Number(peakDof).toFixed(2));
+          if (peakTime) row.Hourly_Peak_Time = peakTime;
+          if (peakFlow?.pCkt3 !== null && peakFlow?.pCkt3 !== undefined) {
+            row.Power_Ckt3_MW = Number(peakFlow.pCkt3.toFixed(2));
+          }
+          if (peakFlow?.pCkt2 !== null && peakFlow?.pCkt2 !== undefined) {
+            row.Power_Ckt2_MW = Number(peakFlow.pCkt2.toFixed(2));
+          }
+          if (peakFlow?.p33Nkt !== null && peakFlow?.p33Nkt !== undefined) {
+            row.Power_33NKT_MW = Number(peakFlow.p33Nkt.toFixed(2));
+          }
+          if (peakFlow?.p33Oil !== null && peakFlow?.p33Oil !== undefined) {
+            row.Power_33Oil_MW = Number(peakFlow.p33Oil.toFixed(2));
+          }
+          if (peakFlow?.pTotal !== null && peakFlow?.pTotal !== undefined) {
+            row.Total_Power_MW = Number(peakFlow.pTotal.toFixed(2));
+          }
         } else {
-          row.Section_Max_Tf_C = '';
-          row.Section_Max_Tc_C = '';
-          row.Section_Max_DOF_m = '';
-          row.Hourly_Peak_Time = '';
           // If power summary exists for this date, preserve coincident power flow for this hour period so power is never missing
           const hourFlow = lookupCoincidentPowerForHourlyProfile(powerSummary, hourStr, h);
-          row.Power_Ckt3_MW = hourFlow.pCkt3 !== null ? Number(hourFlow.pCkt3.toFixed(2)) : '';
-          row.Power_Ckt2_MW = hourFlow.pCkt2 !== null ? Number(hourFlow.pCkt2.toFixed(2)) : '';
-          row.Power_33NKT_MW = hourFlow.p33Nkt !== null ? Number(hourFlow.p33Nkt.toFixed(2)) : '';
-          row.Power_33Oil_MW = hourFlow.p33Oil !== null ? Number(hourFlow.p33Oil.toFixed(2)) : '';
-          row.Total_Power_MW = hourFlow.pTotal !== null ? Number(hourFlow.pTotal.toFixed(2)) : '';
+          if (hourFlow.pCkt3 !== null) row.Power_Ckt3_MW = Number(hourFlow.pCkt3.toFixed(2));
+          if (hourFlow.pCkt2 !== null) row.Power_Ckt2_MW = Number(hourFlow.pCkt2.toFixed(2));
+          if (hourFlow.p33Nkt !== null) row.Power_33NKT_MW = Number(hourFlow.p33Nkt.toFixed(2));
+          if (hourFlow.p33Oil !== null) row.Power_33Oil_MW = Number(hourFlow.p33Oil.toFixed(2));
+          if (hourFlow.pTotal !== null) row.Total_Power_MW = Number(hourFlow.pTotal.toFixed(2));
         }
 
         secRows.push(row);
@@ -2462,83 +2455,317 @@ function finalizeMultiSheetWorkbookAndCsv(
  * Rows: 24 hourly records per day.
  * Columns: Every DOF (Tf and Tc), Section Max Tf & Tc, and Coincident 4-Circuit Power Flow.
  */
+function buildProfileSectionColumnOrder(
+  sec: CableSectionInfo,
+  sRows: SectionDailyProfileRow[],
+  existingOrder?: string[]
+): string[] {
+  const seen = new Set<string>();
+  const cols: string[] = [];
+  const pushCol = (k: string) => {
+    if (!k || k.startsWith('_') || seen.has(k)) return;
+    seen.add(k);
+    cols.push(k);
+  };
+
+  if (existingOrder && existingOrder.length > 0) {
+    for (const k of existingOrder) pushCol(k);
+  }
+
+  pushCol('Sheet_Section_ID');
+  pushCol('Section_Name');
+  pushCol('Category');
+  pushCol('Date');
+  pushCol('Time');
+  pushCol('Phase');
+
+  const distinctDofs = getSectionDistinctDofs(sec);
+  for (const dof of distinctDofs) {
+    const dofKey = dof.toFixed(2);
+    pushCol(`Tf_DOF_${dofKey}m_C`);
+    pushCol(`Tc_DOF_${dofKey}m_C`);
+  }
+
+  pushCol('Section_Max_Tf_C');
+  pushCol('Section_Max_Tc_C');
+  pushCol('Section_Max_DOF_m');
+  pushCol('Hourly_Peak_Time');
+  pushCol('Power_Ckt3_MW');
+  pushCol('Power_Ckt2_MW');
+  pushCol('Power_33NKT_MW');
+  pushCol('Power_33Oil_MW');
+  pushCol('Total_Power_MW');
+
+  // Include any custom/extra columns from uploaded rows without scanning millions of cells unnecessarily
+  for (let i = 0; i < sRows.length; i++) {
+    const r = sRows[i];
+    for (const k in r) {
+      if (!seen.has(k) && Object.prototype.hasOwnProperty.call(r, k)) {
+        pushCol(k);
+      }
+    }
+  }
+
+  return cols;
+}
+
+/**
+ * Builds a SheetJS DENSE worksheet directly from sparse row objects.
+ * Avoids non-dense "A1"/"B1" string keys, empty cell allocations, and Object.keys(ws) pruning passes,
+ * cutting peak worksheet construction heap by 5x-10x on 19-sheet multi-year datasets.
+ */
+function buildDenseProfileWorksheet(
+  sec: CableSectionInfo,
+  sRows: SectionDailyProfileRow[],
+  colOrder: string[]
+): XLSX.WorkSheet {
+  const ws: XLSX.WorkSheet = {};
+  if (sRows.length === 0) {
+    ws[0] = [
+      { t: 's', v: 'Sheet_Section_ID' },
+      { t: 's', v: 'Section_Name' },
+    ];
+    ws[1] = [
+      { t: 's', v: sec.sectionId },
+      { t: 's', v: sec.name },
+    ];
+    ws['!ref'] = 'A1:B2';
+    return ws;
+  }
+
+  const colCount = colOrder.length;
+  const headerCells: any[] = new Array(colCount);
+  for (let c = 0; c < colCount; c++) {
+    headerCells[c] = { t: 's', v: colOrder[c] };
+  }
+  ws[0] = headerCells;
+
+  for (let rIdx = 0; rIdx < sRows.length; rIdx++) {
+    const row = sRows[rIdx];
+    const rowCells: any[] = [];
+    for (let c = 0; c < colCount; c++) {
+      const v = row[colOrder[c]];
+      if (v === '' || v === null || v === undefined) continue;
+      if (typeof v === 'number') {
+        if (Number.isFinite(v)) {
+          rowCells[c] = { t: 'n', v };
+        }
+      } else {
+        const s = String(v);
+        if (s !== '') {
+          rowCells[c] = { t: 's', v: s };
+        }
+      }
+    }
+    ws[rIdx + 1] = rowCells;
+  }
+
+  ws['!ref'] = XLSX.utils.encode_range({
+    s: { r: 0, c: 0 },
+    e: { r: sRows.length, c: Math.max(0, colCount - 1) },
+  });
+  return ws;
+}
+
+export function exportSectionDailyProfileToXlsxBuffer(
+  rowsBySection: Map<string, SectionDailyProfileRow[]>,
+  columnOrderBySection?: Map<string, string[]>
+): Uint8Array {
+  const wb = XLSX.utils.book_new();
+  const sheetNames: string[] = [];
+
+  for (const sec of CIRCUIT_3_SECTIONS) {
+    const sRows = rowsBySection.get(sec.sectionId) || [];
+    const sheetName = sec.category === 'land' ? `Sec_${sec.sectionId}` : `Zone_${sec.sectionId}`;
+    const colOrder = buildProfileSectionColumnOrder(
+      sec,
+      sRows,
+      columnOrderBySection?.get(sec.sectionId)
+    );
+    const ws = buildDenseProfileWorksheet(sec, sRows, colOrder);
+    XLSX.utils.book_append_sheet(wb, ws, sheetName);
+    sheetNames.push(sheetName);
+  }
+
+  // Enable ZIP DEFLATE compression in XLSX write (compression: true)
+  const xlsxArrayBuffer = XLSX.write(wb, { type: 'array', bookType: 'xlsx', compression: true });
+  const xlsxBuffer = new Uint8Array(xlsxArrayBuffer);
+
+  // Immediately release sheet references so V8 can GC dense cell arrays right away
+  for (const sn of sheetNames) {
+    delete wb.Sheets[sn];
+  }
+  wb.SheetNames.length = 0;
+
+  return xlsxBuffer;
+}
+
+export function exportSectionDailyProfileToCsvBlob(
+  rowsBySection: Map<string, SectionDailyProfileRow[]>,
+  columnOrderBySection?: Map<string, string[]>
+): Blob {
+  const chunks: string[] = [];
+  let lineBuf: string[] = [];
+  const FLUSH_LINES = 2000;
+
+  const flushChunk = () => {
+    if (lineBuf.length > 0) {
+      chunks.push(lineBuf.join('\n') + '\n');
+      lineBuf = [];
+    }
+  };
+
+  for (const sec of CIRCUIT_3_SECTIONS) {
+    const sRows = rowsBySection.get(sec.sectionId) || [];
+    lineBuf.push('');
+    lineBuf.push(`# =========================================================================`);
+    lineBuf.push(`# SHEET: ${sec.category === 'land' ? 'Sec' : 'Zone'} ${sec.sectionId} — ${sec.name}`);
+    lineBuf.push(`# =========================================================================`);
+
+    if (sRows.length > 0) {
+      const keys = buildProfileSectionColumnOrder(
+        sec,
+        sRows,
+        columnOrderBySection?.get(sec.sectionId)
+      );
+      lineBuf.push(keys.join(','));
+      const keyLen = keys.length;
+
+      for (let i = 0; i < sRows.length; i++) {
+        const r = sRows[i];
+        const parts = new Array<string>(keyLen);
+        for (let kIdx = 0; kIdx < keyLen; kIdx++) {
+          const v = r[keys[kIdx]];
+          if (typeof v === 'number') {
+            parts[kIdx] = Number.isFinite(v) ? v.toFixed(2) : '';
+          } else if (v === '' || v === undefined || v === null) {
+            parts[kIdx] = '';
+          } else {
+            const str = String(v);
+            if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
+              parts[kIdx] = `"${str.replace(/"/g, '""')}"`;
+            } else {
+              parts[kIdx] = str;
+            }
+          }
+        }
+        lineBuf.push(parts.join(','));
+        if (lineBuf.length >= FLUSH_LINES) {
+          flushChunk();
+        }
+      }
+    }
+    flushChunk();
+  }
+
+  return new Blob(chunks, { type: 'text/csv;charset=utf-8;' });
+}
+
+function buildParsedProfileDbSnapshot(
+  rowsBySection: Map<string, SectionDailyProfileRow[]>,
+  columnOrderBySection: Map<string, string[]>,
+  fileName: string,
+  fileFormat: 'xlsx' | 'csv'
+): ParsedExistingDailyProfileFile {
+  const validDatesSet = new Set<string>();
+  const allDatesSet = new Set<string>();
+  let totalExistingRows = 0;
+
+  rowsBySection.forEach((list) => {
+    totalExistingRows += list.length;
+    for (let i = 0; i < list.length; i++) {
+      const r = list[i];
+      if (!r.Date) continue;
+      allDatesSet.add(r.Date);
+      if (
+        (typeof r.Section_Max_Tf_C === 'number' && r.Section_Max_Tf_C > 0) ||
+        hasExistingProfileRowData(r)
+      ) {
+        validDatesSet.add(r.Date);
+      }
+    }
+  });
+
+  const effectiveDates = Array.from(validDatesSet).sort();
+  const allRowDates = Array.from(allDatesSet).sort();
+  const boundaryDates = effectiveDates.length > 0 ? effectiveDates : allRowDates;
+
+  const snapshot: ParsedExistingDailyProfileFile = {
+    fileName,
+    fileFormat,
+    rowsBySection,
+    columnOrderBySection,
+    existingValidDates: effectiveDates,
+    datesWithMissingPower: [],
+    allRowDates,
+    firstDate: boundaryDates[0] || '',
+    latestDate: boundaryDates[boundaryDates.length - 1] || '',
+    totalExistingRows,
+  };
+
+  if (totalExistingRows > 0) {
+    lastUploadedProfileDatabase = snapshot;
+  }
+
+  return snapshot;
+}
+
 function finalizeSectionDailyProfileWorkbookAndCsv(
   rowsBySection: Map<string, SectionDailyProfileRow[]>,
-  sortedDates: string[]
+  sortedDates: string[],
+  options?: {
+    targetFormat?: 'xlsx' | 'csv' | 'both';
+    columnOrderBySection?: Map<string, string[]>;
+    filenameBase?: string;
+    fileFormat?: 'xlsx' | 'csv';
+  }
 ): GeneratedDatabaseResult {
-  const wb = XLSX.utils.book_new();
+  const targetFormat = options?.targetFormat ?? 'xlsx';
+  const columnOrderBySection = new Map<string, string[]>();
   let totalRecordCount = 0;
 
   for (const sec of CIRCUIT_3_SECTIONS) {
     const sRows = rowsBySection.get(sec.sectionId) || [];
     totalRecordCount += sRows.length;
-    const sheetName = sec.category === 'land' ? `Sec_${sec.sectionId}` : `Zone_${sec.sectionId}`;
-    const ws = XLSX.utils.json_to_sheet(
-      sRows.length > 0 ? sRows : [{ Sheet_Section_ID: sec.sectionId, Section_Name: sec.name }]
+    columnOrderBySection.set(
+      sec.sectionId,
+      buildProfileSectionColumnOrder(sec, sRows, options?.columnOrderBySection?.get(sec.sectionId))
     );
-
-    // CRITICAL SIZE OPTIMIZATION:
-    // In OpenXML SpreadsheetML, empty cells should NOT emit <c r="..." t="s"><v>0</v></c> tags
-    // or bloat the sharedStrings table with millions of empty string tokens.
-    // Pruning empty cells allows true sparse storage, reducing uncompressed XML by up to 80%!
-    for (const cellAddress of Object.keys(ws)) {
-      if (cellAddress.startsWith('!')) continue;
-      const cell = ws[cellAddress];
-      if (!cell || cell.v === '' || cell.v === null || cell.v === undefined) {
-        delete ws[cellAddress];
-      }
-    }
-
-    XLSX.utils.book_append_sheet(wb, ws, sheetName);
   }
 
-  // CRITICAL SIZE OPTIMIZATION:
-  // Enable ZIP DEFLATE compression in XLSX write (compression: true).
-  // Default in SheetJS is compression: false (STORE method), which leaves XML completely uncompressed!
-  const xlsxArrayBuffer = XLSX.write(wb, { type: 'array', bookType: 'xlsx', compression: true });
-  const xlsxBuffer = new Uint8Array(xlsxArrayBuffer);
+  const filenameBase =
+    options?.filenameBase ||
+    `DTS_Section_Daily_Profile_19Sheets_${sortedDates[0] || 'start'}_to_${sortedDates[sortedDates.length - 1] || 'end'}`;
 
-  const csvLines: string[] = [];
-  for (const sec of CIRCUIT_3_SECTIONS) {
-    const sRows = rowsBySection.get(sec.sectionId) || [];
-    csvLines.push(`\n# =========================================================================`);
-    csvLines.push(`# SHEET: ${sec.category === 'land' ? 'Sec' : 'Zone'} ${sec.sectionId} — ${sec.name}`);
-    csvLines.push(`# =========================================================================`);
+  const xlsxBuffer =
+    targetFormat === 'xlsx' || targetFormat === 'both'
+      ? exportSectionDailyProfileToXlsxBuffer(rowsBySection, columnOrderBySection)
+      : new Uint8Array(0);
 
-    if (sRows.length > 0) {
-      const keys = Object.keys(sRows[0]);
-      csvLines.push(keys.join(','));
-      for (const r of sRows) {
-        csvLines.push(
-          keys
-            .map((k) => {
-              const v = r[k];
-              if (typeof v === 'number') {
-                return Number.isFinite(v) ? v.toFixed(2) : '';
-              }
-              if (v === '' || v === undefined || v === null) return '';
-              const str = String(v);
-              // Only quote strings if they contain commas, quotes, or newlines
-              if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
-                return `"${str.replace(/"/g, '""')}"`;
-              }
-              return str;
-            })
-            .join(',')
-        );
-      }
-    }
-  }
+  const csvBlob =
+    targetFormat === 'csv' || targetFormat === 'both'
+      ? exportSectionDailyProfileToCsvBlob(rowsBySection, columnOrderBySection)
+      : undefined;
 
-  const filenameBase = `DTS_Section_Daily_Profile_19Sheets_${sortedDates[0] || 'start'}_to_${sortedDates[sortedDates.length - 1] || 'end'}`;
+  const fileFormat: 'xlsx' | 'csv' =
+    options?.fileFormat || (targetFormat === 'csv' ? 'csv' : 'xlsx');
+
+  const updatedProfileDb = buildParsedProfileDbSnapshot(
+    rowsBySection,
+    columnOrderBySection,
+    `${filenameBase}.${fileFormat}`,
+    fileFormat
+  );
 
   return {
-    csvText: csvLines.join('\n'),
+    csvText: '',
+    csvBlob,
     xlsxBuffer,
     recordCount: totalRecordCount,
     sheetCount: CIRCUIT_3_SECTIONS.length,
     dateKeys: sortedDates,
     filenameBase,
+    updatedProfileDb,
   };
 }
 
@@ -2698,7 +2925,11 @@ export async function buildSectionDailyProfileDatabaseAsync(
   }
 
   saveMasterSectionSummaryToLocal(store);
-  return finalizeSectionDailyProfileWorkbookAndCsv(rowsBySection, sortedDates);
+  return finalizeSectionDailyProfileWorkbookAndCsv(rowsBySection, sortedDates, {
+    targetFormat: 'xlsx',
+    columnOrderBySection: activeExistingDb?.columnOrderBySection,
+    fileFormat: 'xlsx',
+  });
 }
 
 function resolveDatabaseSortedDates(
@@ -3547,16 +3778,212 @@ export async function buildUpdatedMultiSheetDatabaseAsync(
   return finalized;
 }
 
+const PROFILE_NUMERIC_FIXED_KEYS = new Set<string>([
+  'Section_Max_Tf_C',
+  'Section_Max_Tc_C',
+  'Section_Max_DOF_m',
+  'Power_Ckt3_MW',
+  'Power_Ckt2_MW',
+  'Power_33NKT_MW',
+  'Power_33Oil_MW',
+  'Total_Power_MW',
+]);
+
+function isProfileNumericHeader(header: string): boolean {
+  return (
+    PROFILE_NUMERIC_FIXED_KEYS.has(header) ||
+    header.startsWith('Tf_DOF_') ||
+    header.startsWith('Tc_DOF_')
+  );
+}
+
+function normalizeSparseProfileRow(
+  headers: string[],
+  values: any[],
+  sheetSecId: string,
+  validSectionIds: Set<string>,
+  rowsBySection: Map<string, SectionDailyProfileRow[]>,
+  validDatesSet: Set<string>,
+  allDatesSet: Set<string>
+): boolean {
+  let rawDate: any = '';
+  let rawSecId = sheetSecId;
+
+  const rowObj: Record<string, any> = {};
+  let hasAnyNumericTemp = false;
+
+  for (let c = 0; c < headers.length; c++) {
+    const h = headers[c];
+    if (!h) continue;
+    const rawVal = values[c];
+    if (rawVal === '' || rawVal === null || rawVal === undefined) continue;
+
+    if (h === 'Date' || h === 'date') {
+      rawDate = rawVal;
+      continue;
+    }
+
+    if (!rawSecId && (h === 'Sheet_Section_ID' || h === 'Section_ID')) {
+      rawSecId = String(rawVal)
+        .replace(/^(Sec_|Zone_|Section_|Sec\s+|Zone\s+)/i, '')
+        .trim();
+    }
+
+    if (isProfileNumericHeader(h)) {
+      const numVal = toNumOrEmptyCell(rawVal);
+      if (typeof numVal === 'number') {
+        rowObj[h] = numVal;
+        if (
+          numVal > 0 &&
+          (h === 'Section_Max_Tf_C' || h.startsWith('Tf_DOF_') || h.startsWith('Tc_DOF_'))
+        ) {
+          hasAnyNumericTemp = true;
+        }
+      }
+    } else {
+      const s = typeof rawVal === 'string' ? rawVal.trim() : String(rawVal);
+      if (s !== '') {
+        rowObj[h] = s;
+      }
+    }
+  }
+
+  const d = normalizeDatabaseDateKey(rawDate);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+
+  rowObj.Date = d;
+  allDatesSet.add(d);
+
+  const secId = String(rawSecId || rowObj.Sheet_Section_ID || rowObj.Section_ID || '')
+    .replace(/^(Sec_|Zone_|Section_|Sec\s+|Zone\s+)/i, '')
+    .trim();
+
+  if (!validSectionIds.has(secId)) return false;
+  if (!rowObj.Sheet_Section_ID) rowObj.Sheet_Section_ID = secId;
+
+  const list = rowsBySection.get(secId);
+  if (!list) return false;
+
+  list.push(rowObj as SectionDailyProfileRow);
+  if (hasAnyNumericTemp || hasExistingProfileRowData(rowObj as any)) {
+    validDatesSet.add(d);
+  }
+  return true;
+}
+
+function parseDenseSheetIntoProfileMap(
+  ws: XLSX.WorkSheet,
+  sheetSecId: string,
+  validSectionIds: Set<string>,
+  rowsBySection: Map<string, SectionDailyProfileRow[]>,
+  columnOrderBySection: Map<string, string[]>,
+  validDatesSet: Set<string>,
+  allDatesSet: Set<string>
+): number {
+  const ref = ws['!ref'];
+  if (!ref) return 0;
+  const range = XLSX.utils.decode_range(ref);
+  const startRow = range.s.r;
+  const endRow = range.e.r;
+  const startCol = range.s.c;
+  const endCol = range.e.c;
+
+  // Dense worksheets in SheetJS store rows at numeric indices ws[r]
+  const headerDenseRow = (ws as any)[startRow];
+  const headers: string[] = [];
+  for (let c = startCol; c <= endCol; c++) {
+    const cell = Array.isArray(headerDenseRow)
+      ? headerDenseRow[c]
+      : ws[XLSX.utils.encode_cell({ r: startRow, c })];
+    const h = cell && cell.v !== undefined && cell.v !== null ? String(cell.v).trim() : '';
+    headers.push(h);
+  }
+
+  if (sheetSecId && headers.some(Boolean)) {
+    const cleanHeaders = headers.filter(Boolean);
+    if (cleanHeaders.length > 0 && !columnOrderBySection.has(sheetSecId)) {
+      columnOrderBySection.set(sheetSecId, cleanHeaders);
+    }
+  }
+
+  const colCount = headers.length;
+  const valuesBuf = new Array<any>(colCount);
+  let added = 0;
+
+  for (let r = startRow + 1; r <= endRow; r++) {
+    const denseRow = (ws as any)[r];
+    if (Array.isArray(denseRow)) {
+      let hasAny = false;
+      for (let i = 0; i < colCount; i++) {
+        const cell = denseRow[startCol + i];
+        const v = cell ? cell.v : undefined;
+        valuesBuf[i] = v;
+        if (v !== undefined && v !== null && v !== '') hasAny = true;
+      }
+      if (!hasAny) continue;
+    } else {
+      let hasAny = false;
+      for (let i = 0; i < colCount; i++) {
+        const cell = ws[XLSX.utils.encode_cell({ r, c: startCol + i })];
+        const v = cell ? cell.v : undefined;
+        valuesBuf[i] = v;
+        if (v !== undefined && v !== null && v !== '') hasAny = true;
+      }
+      if (!hasAny) continue;
+    }
+
+    if (
+      normalizeSparseProfileRow(
+        headers,
+        valuesBuf,
+        sheetSecId,
+        validSectionIds,
+        rowsBySection,
+        validDatesSet,
+        allDatesSet
+      )
+    ) {
+      added++;
+    }
+  }
+
+  return added;
+}
+
+function resolveSheetSecId(
+  sName: string,
+  sheetIdx: number,
+  totalSheets: number,
+  validSectionIds: Set<string>
+): string {
+  const sheetSecCandidate = sName
+    .replace(/^(Sec_|Zone_|Section_|Sec\s+|Zone\s+)/i, '')
+    .trim();
+  const fallbackSecId =
+    totalSheets === CIRCUIT_3_SECTIONS.length
+      ? CIRCUIT_3_SECTIONS[sheetIdx]?.sectionId || ''
+      : '';
+  return validSectionIds.has(sheetSecCandidate) ? sheetSecCandidate : fallbackSecId;
+}
+
+function decodeCsvTextFromInput(input: string | ArrayBuffer | Uint8Array): string {
+  if (typeof input === 'string') return input;
+  const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+  return new TextDecoder('utf-8').decode(bytes);
+}
+
 /**
  * Parses an existing uploaded Section Daily Profile CSV or Excel (.xlsx) file,
  * preserving all 19 section sheets and identifying dates/hours for update.
- * Strictly keeps all existing records untouched without editing or purging them.
+ * Uses sheet-by-sheet dense SheetJS reads (1/19th peak heap) and streaming CSV line scanning
+ * so multi-year 19-sheet workbooks never trigger browser Out-of-Memory crashes.
  */
 export function parseUploadedSectionDailyProfileDatabase(
   input: string | ArrayBuffer | Uint8Array,
   fileName: string
 ): ParsedExistingDailyProfileFile {
   const rowsBySection = new Map<string, SectionDailyProfileRow[]>();
+  const columnOrderBySection = new Map<string, string[]>();
   for (const sec of CIRCUIT_3_SECTIONS) {
     rowsBySection.set(sec.sectionId, []);
   }
@@ -3568,45 +3995,55 @@ export function parseUploadedSectionDailyProfileDatabase(
   const isCsv = fileName.toLowerCase().endsWith('.csv') || typeof input === 'string';
 
   try {
-    const rawRows: any[] = [];
+    if (!isCsv && typeof input !== 'string') {
+      const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+      const metaWb = XLSX.read(bytes, { type: 'array', bookSheets: true });
+      const sheetNames = metaWb.SheetNames || [];
 
-    if (typeof input !== 'string') {
-      const wb = XLSX.read(input, {
-        type: 'array',
-        dense: true,
-        cellStyles: false,
-        cellHTML: false,
-        cellFormula: false,
-      });
-      wb.SheetNames.forEach((sName, sheetIdx) => {
-        const sheet = wb.Sheets[sName];
-        if (!sheet) return;
-        const sheetSecCandidate = sName
-          .replace(/^(Sec_|Zone_|Section_|Sec\s+|Zone\s+)/i, '')
-          .trim();
-        const fallbackSecId =
-          wb.SheetNames.length === CIRCUIT_3_SECTIONS.length
-            ? CIRCUIT_3_SECTIONS[sheetIdx]?.sectionId || ''
-            : '';
-        const sheetSecId = validSectionIds.has(sheetSecCandidate)
-          ? sheetSecCandidate
-          : fallbackSecId;
-        const sheetRows = XLSX.utils.sheet_to_json<any>(sheet, { defval: '' });
-        for (const sr of sheetRows) {
-          if (sheetSecId) sr._sheetSecId = sheetSecId;
-          rawRows.push(sr);
+      for (let sheetIdx = 0; sheetIdx < sheetNames.length; sheetIdx++) {
+        const sName = sheetNames[sheetIdx];
+        const sheetSecId = resolveSheetSecId(sName, sheetIdx, sheetNames.length, validSectionIds);
+        const oneWb = XLSX.read(bytes, {
+          type: 'array',
+          sheets: [sName],
+          dense: true,
+          cellText: false,
+          cellStyles: false,
+          cellHTML: false,
+          cellFormula: false,
+          cellNF: false,
+        });
+        const sheet = oneWb.Sheets[sName];
+        if (sheet) {
+          totalExistingRows += parseDenseSheetIntoProfileMap(
+            sheet,
+            sheetSecId,
+            validSectionIds,
+            rowsBySection,
+            columnOrderBySection,
+            validDatesSet,
+            allDatesSet
+          );
+          delete oneWb.Sheets[sName];
         }
-        delete wb.Sheets[sName];
-      });
+      }
     } else {
-      const lines = input.split(/\r?\n/);
+      const csvText = decodeCsvTextFromInput(input);
       let headers: string[] = [];
       let currentSheetSecId = '';
+      const len = csvText.length;
+      let pos = 0;
 
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i].trim();
+      while (pos < len) {
+        let nl = csvText.indexOf('\n', pos);
+        if (nl === -1) nl = len;
+        let lineEnd = nl;
+        if (lineEnd > pos && csvText.charCodeAt(lineEnd - 1) === 13) lineEnd--;
+        const line = csvText.slice(pos, lineEnd).trim();
+        pos = nl + 1;
         if (!line) continue;
-        if (line.startsWith('#')) {
+
+        if (line.charCodeAt(0) === 35 /* '#' */) {
           const m = line.match(/SHEET:\s*(?:Sec|Zone)?\s*([0-9.]+)/i);
           if (m && validSectionIds.has(m[1])) {
             currentSheetSecId = m[1];
@@ -3623,69 +4060,26 @@ export function parseUploadedSectionDailyProfileDatabase(
           (parts.includes('Date') || parts.includes('Sheet_Section_ID'))
         ) {
           headers = parts;
+          if (currentSheetSecId && !columnOrderBySection.has(currentSheetSecId)) {
+            columnOrderBySection.set(currentSheetSecId, parts.filter(Boolean));
+          }
           continue;
         }
 
         if (headers.length > 0 && parts.length >= 4) {
           if (parts[0] === 'Sheet_Section_ID' || parts[0] === 'Date') continue;
-          const rowObj: Record<string, any> = { _sheetSecId: currentSheetSecId };
-          headers.forEach((h, idx) => {
-            rowObj[h] = parts[idx] ?? '';
-          });
-          rawRows.push(rowObj);
-        }
-      }
-    }
-
-    for (const r of rawRows) {
-      const secId = String(
-        r._sheetSecId || r.Sheet_Section_ID || r.Section_ID || ''
-      )
-        .replace(/^(Sec_|Zone_|Section_|Sec\s+|Zone\s+)/i, '')
-        .trim();
-      const d = normalizeDatabaseDateKey(r.Date || r.date || '');
-
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
-      r.Date = d;
-      allDatesSet.add(d);
-
-      // Normalize numeric cells on the profile row without purging or editing any existing values
-      const secMaxTf = toNumOrEmptyCell(r.Section_Max_Tf_C);
-      const secMaxTc = toNumOrEmptyCell(r.Section_Max_Tc_C);
-      const pCkt3 = toNumOrEmptyCell(r.Power_Ckt3_MW);
-      const pCkt2 = toNumOrEmptyCell(r.Power_Ckt2_MW);
-      const pNkt = toNumOrEmptyCell(r.Power_33NKT_MW);
-      const pOil = toNumOrEmptyCell(r.Power_33Oil_MW);
-      const pTotal = toNumOrEmptyCell(r.Total_Power_MW);
-
-      let hasAnyDofNum = false;
-      for (const k of Object.keys(r)) {
-        if (k.startsWith('Tf_DOF_') || k.startsWith('Tc_DOF_') || k === 'Section_Max_DOF_m') {
-          r[k] = toNumOrEmptyCell(r[k]);
-          if (typeof r[k] === 'number' && r[k] > 0) hasAnyDofNum = true;
-        }
-      }
-
-      r.Section_Max_Tf_C = secMaxTf;
-      r.Section_Max_Tc_C = secMaxTc;
-      r.Power_Ckt3_MW = pCkt3;
-      r.Power_Ckt2_MW = pCkt2;
-      r.Power_33NKT_MW = pNkt;
-      r.Power_33Oil_MW = pOil;
-      r.Total_Power_MW = pTotal;
-      delete r._sheetSecId;
-
-      if (validSectionIds.has(secId)) {
-        const list = rowsBySection.get(secId);
-        if (list) {
-          list.push(r as SectionDailyProfileRow);
-          totalExistingRows++;
           if (
-            (typeof secMaxTf === 'number' && secMaxTf > 0) ||
-            hasAnyDofNum ||
-            hasExistingProfileRowData(r as any)
+            normalizeSparseProfileRow(
+              headers,
+              parts,
+              currentSheetSecId,
+              validSectionIds,
+              rowsBySection,
+              validDatesSet,
+              allDatesSet
+            )
           ) {
-            validDatesSet.add(d);
+            totalExistingRows++;
           }
         }
       }
@@ -3702,6 +4096,176 @@ export function parseUploadedSectionDailyProfileDatabase(
     fileName,
     fileFormat: isCsv ? 'csv' : 'xlsx',
     rowsBySection,
+    columnOrderBySection,
+    existingValidDates: effectiveDates,
+    datesWithMissingPower: [],
+    allRowDates,
+    firstDate: boundaryDates[0] || '',
+    latestDate: boundaryDates[boundaryDates.length - 1] || '',
+    totalExistingRows,
+  };
+
+  if (totalExistingRows > 0) {
+    lastUploadedProfileDatabase = parsedResult;
+  }
+
+  return parsedResult;
+}
+
+/**
+ * Async chunked version of parseUploadedSectionDailyProfileDatabase that yields between sheets
+ * (or every 15,000 CSV lines) so V8 garbage collection can reclaim temporary buffers smoothly
+ * and the UI shows live progress without freezing or crashing with Out of Memory.
+ */
+export async function parseUploadedSectionDailyProfileDatabaseAsync(
+  input: string | ArrayBuffer | Uint8Array,
+  fileName: string,
+  onProgress?: (pct: number, detail: string) => void
+): Promise<ParsedExistingDailyProfileFile> {
+  const rowsBySection = new Map<string, SectionDailyProfileRow[]>();
+  const columnOrderBySection = new Map<string, string[]>();
+  for (const sec of CIRCUIT_3_SECTIONS) {
+    rowsBySection.set(sec.sectionId, []);
+  }
+
+  const validDatesSet = new Set<string>();
+  const allDatesSet = new Set<string>();
+  let totalExistingRows = 0;
+  const validSectionIds = new Set(CIRCUIT_3_SECTIONS.map((s) => s.sectionId));
+  const isCsv = fileName.toLowerCase().endsWith('.csv') || typeof input === 'string';
+
+  try {
+    if (!isCsv && typeof input !== 'string') {
+      const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+      const metaWb = XLSX.read(bytes, { type: 'array', bookSheets: true });
+      const sheetNames = metaWb.SheetNames || [];
+
+      for (let sheetIdx = 0; sheetIdx < sheetNames.length; sheetIdx++) {
+        const sName = sheetNames[sheetIdx];
+        const sheetSecId = resolveSheetSecId(sName, sheetIdx, sheetNames.length, validSectionIds);
+
+        if (onProgress) {
+          const pct = Math.min(
+            98,
+            Math.max(40, Math.round(40 + ((sheetIdx + 1) / Math.max(1, sheetNames.length)) * 58))
+          );
+          onProgress(
+            pct,
+            `Parsing sheet ${sheetIdx + 1}/${sheetNames.length} (${sName}) — ${totalExistingRows.toLocaleString()} rows loaded...`
+          );
+        }
+
+        // Yield to main thread so browser paints progress and V8 runs incremental GC between sheets
+        await new Promise((r) => setTimeout(r, 0));
+
+        const oneWb = XLSX.read(bytes, {
+          type: 'array',
+          sheets: [sName],
+          dense: true,
+          cellText: false,
+          cellStyles: false,
+          cellHTML: false,
+          cellFormula: false,
+          cellNF: false,
+        });
+        const sheet = oneWb.Sheets[sName];
+        if (sheet) {
+          totalExistingRows += parseDenseSheetIntoProfileMap(
+            sheet,
+            sheetSecId,
+            validSectionIds,
+            rowsBySection,
+            columnOrderBySection,
+            validDatesSet,
+            allDatesSet
+          );
+          delete oneWb.Sheets[sName];
+        }
+      }
+    } else {
+      const csvText = decodeCsvTextFromInput(input);
+      let headers: string[] = [];
+      let currentSheetSecId = '';
+      const len = csvText.length;
+      let pos = 0;
+      let linesProcessed = 0;
+
+      while (pos < len) {
+        let nl = csvText.indexOf('\n', pos);
+        if (nl === -1) nl = len;
+        let lineEnd = nl;
+        if (lineEnd > pos && csvText.charCodeAt(lineEnd - 1) === 13) lineEnd--;
+        const line = csvText.slice(pos, lineEnd).trim();
+        pos = nl + 1;
+        linesProcessed++;
+
+        if (linesProcessed % 15000 === 0) {
+          if (onProgress) {
+            const pct = Math.min(98, Math.max(40, Math.round(40 + (pos / Math.max(1, len)) * 58)));
+            onProgress(
+              pct,
+              `Streaming CSV profile records (${totalExistingRows.toLocaleString()} rows parsed)...`
+            );
+          }
+          await new Promise((r) => setTimeout(r, 0));
+        }
+
+        if (!line) continue;
+
+        if (line.charCodeAt(0) === 35 /* '#' */) {
+          const m = line.match(/SHEET:\s*(?:Sec|Zone)?\s*([0-9.]+)/i);
+          if (m && validSectionIds.has(m[1])) {
+            currentSheetSecId = m[1];
+            headers = [];
+          }
+          continue;
+        }
+
+        const parts = splitCsvLineRespectingQuotes(line).map((p) =>
+          p.replace(/^"|"$/g, '').trim()
+        );
+        if (
+          headers.length === 0 &&
+          (parts.includes('Date') || parts.includes('Sheet_Section_ID'))
+        ) {
+          headers = parts;
+          if (currentSheetSecId && !columnOrderBySection.has(currentSheetSecId)) {
+            columnOrderBySection.set(currentSheetSecId, parts.filter(Boolean));
+          }
+          continue;
+        }
+
+        if (headers.length > 0 && parts.length >= 4) {
+          if (parts[0] === 'Sheet_Section_ID' || parts[0] === 'Date') continue;
+          if (
+            normalizeSparseProfileRow(
+              headers,
+              parts,
+              currentSheetSecId,
+              validSectionIds,
+              rowsBySection,
+              validDatesSet,
+              allDatesSet
+            )
+          ) {
+            totalExistingRows++;
+          }
+        }
+      }
+    }
+  } catch (err) {
+    console.error('Failed to parse uploaded Section Daily Profile database:', err);
+  }
+
+  const effectiveDates = Array.from(validDatesSet).sort();
+  const allRowDates = Array.from(allDatesSet).sort();
+  const boundaryDates = effectiveDates.length > 0 ? effectiveDates : allRowDates;
+
+  const parsedResult: ParsedExistingDailyProfileFile = {
+    fileName,
+    fileFormat: isCsv ? 'csv' : 'xlsx',
+    rowsBySection,
+    columnOrderBySection,
     existingValidDates: effectiveDates,
     datesWithMissingPower: [],
     allRowDates,
@@ -3760,13 +4324,15 @@ export async function buildUpdatedSectionDailyProfileDatabaseAsync(
         : [];
 
     const rowMap = new Map<string, SectionDailyProfileRow>();
-    for (const er of existingRows) {
+    for (let rIdx = 0; rIdx < existingRows.length; rIdx++) {
+      const er = existingRows[rIdx];
       const hNum = extractHourNumberFromTime(er.Time);
       const normPh = normalizePhaseCode(er.Phase, sec.category);
       rowMap.set(`${er.Date}_${hNum}_${normPh}`, er);
     }
 
-    for (const nr of newlyCompiledRows) {
+    for (let rIdx = 0; rIdx < newlyCompiledRows.length; rIdx++) {
+      const nr = newlyCompiledRows[rIdx];
       const hNum = extractHourNumberFromTime(nr.Time);
       const normPh = normalizePhaseCode(nr.Phase, sec.category);
       const key = `${nr.Date}_${hNum}_${normPh}`;
@@ -3775,15 +4341,18 @@ export async function buildUpdatedSectionDailyProfileDatabaseAsync(
       if (!prev) {
         rowMap.set(key, nr);
       } else {
-        const mergedRow: SectionDailyProfileRow = { ...prev };
+        let mergedRow: SectionDailyProfileRow | null = null;
         for (const [k, v] of Object.entries(nr)) {
-          const prevVal = (mergedRow as any)[k];
+          const prevVal = (prev as any)[k];
           const isPrevEmpty = prevVal === '' || prevVal === undefined || prevVal === null;
           if (isPrevEmpty && v !== '' && v !== undefined && v !== null) {
+            if (!mergedRow) mergedRow = { ...prev };
             (mergedRow as any)[k] = v;
           }
         }
-        rowMap.set(key, mergedRow);
+        if (mergedRow) {
+          rowMap.set(key, mergedRow);
+        }
       }
     }
 
@@ -3813,11 +4382,19 @@ export async function buildUpdatedSectionDailyProfileDatabaseAsync(
 
   saveMasterSectionSummaryToLocal(store);
   const allSortedDates = Array.from(allFinalDatesSet).sort();
-  const finalized = finalizeSectionDailyProfileWorkbookAndCsv(mergedRowsBySection, allSortedDates);
-  finalized.filenameBase = `DTS_Section_Daily_Profile_19Sheets_Updated_${allSortedDates[0] || 'start'}_to_${
+  const filenameBase = `DTS_Section_Daily_Profile_19Sheets_Updated_${allSortedDates[0] || 'start'}_to_${
     allSortedDates[allSortedDates.length - 1] || 'end'
   }`;
-  return finalized;
+
+  // Yield briefly before serialization so V8 can GC temporary rowMap instances
+  await new Promise((r) => setTimeout(r, 20));
+
+  return finalizeSectionDailyProfileWorkbookAndCsv(mergedRowsBySection, allSortedDates, {
+    targetFormat: existingDb.fileFormat,
+    columnOrderBySection: existingDb.columnOrderBySection,
+    filenameBase,
+    fileFormat: existingDb.fileFormat,
+  });
 }
 
 

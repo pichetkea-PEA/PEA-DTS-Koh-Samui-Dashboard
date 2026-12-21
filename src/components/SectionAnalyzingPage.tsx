@@ -104,8 +104,10 @@ import {
   getLastUploadedMasterDatabase,
   clearLastUploadedMasterDatabase,
   buildSectionDailyProfileDatabaseAsync,
-  parseUploadedSectionDailyProfileDatabase,
+  parseUploadedSectionDailyProfileDatabaseAsync,
   buildUpdatedSectionDailyProfileDatabaseAsync,
+  exportSectionDailyProfileToXlsxBuffer,
+  exportSectionDailyProfileToCsvBlob,
   ParsedExistingDailyProfileFile,
   getLastUploadedProfileDatabase,
   clearLastUploadedProfileDatabase,
@@ -1856,92 +1858,101 @@ export const SectionAnalyzingPage: React.FC<SectionAnalyzingPageProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
 
+    const isCsvFile = file.name.toLowerCase().endsWith('.csv');
+
+    // Free any previously uploaded profile database BEFORE reading the new file so V8 can reclaim memory
+    setUploadedProfileDbForUpdate(null);
+    clearLastUploadedProfileDatabase();
+
     setProfileDbUploadStatus({
       isUploading: true,
       pct: 5,
       fileName: file.name,
-      phaseText: `Uploading "${file.name}" (5%)...`,
+      phaseText: `Reading "${file.name}" (5%)...`,
     });
 
     const reader = new FileReader();
     reader.onprogress = (evt) => {
       if (evt.lengthComputable && evt.total > 0) {
-        const readPct = Math.min(78, Math.max(10, Math.round((evt.loaded / evt.total) * 78)));
+        const readPct = Math.min(38, Math.max(8, Math.round((evt.loaded / evt.total) * 38)));
         setProfileDbUploadStatus({
           isUploading: true,
           pct: readPct,
           fileName: file.name,
-          phaseText: `Uploading "${file.name}" (${readPct}%)...`,
+          phaseText: `Reading "${file.name}" (${readPct}%)...`,
         });
       }
     };
-    reader.onload = (evt) => {
+    reader.onerror = () => {
+      setProfileDbUploadStatus({
+        isUploading: false,
+        pct: 0,
+        fileName: file.name,
+        phaseText: `Failed to read "${file.name}".`,
+        error: `Failed to read "${file.name}".`,
+      });
+      showNotification('error', `Failed to read section daily profile file "${file.name}".`);
+      e.target.value = '';
+    };
+    reader.onload = async (evt) => {
       try {
-        const buffer = evt.target?.result;
-        if (!buffer) return;
+        const payload = evt.target?.result;
+        if (!payload) return;
 
         setProfileDbUploadStatus({
           isUploading: true,
-          pct: 86,
+          pct: 40,
           fileName: file.name,
-          phaseText: `Parsing 19-sheet Section Daily Profile records in "${file.name}" (86%)...`,
+          phaseText: `Parsing 19-sheet Section Daily Profile records in "${file.name}" (40%)...`,
         });
 
-        setTimeout(() => {
-          try {
-            const parsedForUpdate = parseUploadedSectionDailyProfileDatabase(
-              buffer as string | ArrayBuffer | Uint8Array,
-              file.name
-            );
-
-            if (parsedForUpdate.totalExistingRows === 0) {
-              setProfileDbUploadStatus({
-                isUploading: false,
-                pct: 0,
-                fileName: file.name,
-                phaseText: `Could not find valid 19-sheet section daily profile records in "${file.name}".`,
-                error: `Could not find valid 19-sheet section daily profile records in "${file.name}".`,
-              });
-              showNotification(
-                'error',
-                `Could not find valid 19-sheet section daily profile records in "${file.name}". Please upload a valid CSV or Excel (.xlsx) file.`
-              );
-              return;
-            }
-
-            setUploadedProfileDbForUpdate(parsedForUpdate);
+        const parsedForUpdate = await parseUploadedSectionDailyProfileDatabaseAsync(
+          payload as string | ArrayBuffer | Uint8Array,
+          file.name,
+          (pct, detail) => {
             setProfileDbUploadStatus({
-              isUploading: false,
-              pct: 100,
+              isUploading: true,
+              pct,
               fileName: file.name,
-              phaseText: `Upload Complete (100%): ${parsedForUpdate.totalExistingRows.toLocaleString()} hourly records across ${parsedForUpdate.existingValidDates.length} valid days (${parsedForUpdate.firstDate} → ${parsedForUpdate.latestDate})`,
-              isComplete: true,
+              phaseText: `${detail} (${pct}%)`,
             });
-            showNotification(
-              'success',
-              `Successfully loaded "${file.name}" (100%) with ${parsedForUpdate.totalExistingRows} hourly records across ${parsedForUpdate.existingValidDates.length} valid days.`
-            );
-          } catch (err: any) {
-            setProfileDbUploadStatus({
-              isUploading: false,
-              pct: 0,
-              fileName: file.name,
-              phaseText: `Failed to parse section daily profile file: ${err?.message || err}`,
-              error: `Failed to parse section daily profile file: ${err?.message || err}`,
-            });
-            showNotification(
-              'error',
-              `Failed to parse section daily profile file: ${err?.message || err}`
-            );
           }
-        }, 30);
+        );
+
+        if (parsedForUpdate.totalExistingRows === 0) {
+          setProfileDbUploadStatus({
+            isUploading: false,
+            pct: 0,
+            fileName: file.name,
+            phaseText: `Could not find valid 19-sheet section daily profile records in "${file.name}".`,
+            error: `Could not find valid 19-sheet section daily profile records in "${file.name}".`,
+          });
+          showNotification(
+            'error',
+            `Could not find valid 19-sheet section daily profile records in "${file.name}". Please upload a valid CSV or Excel (.xlsx) file.`
+          );
+          return;
+        }
+
+        setUploadedProfileDbForUpdate(parsedForUpdate);
+        setProfileDbUploadStatus({
+          isUploading: false,
+          pct: 100,
+          fileName: file.name,
+          phaseText: `Upload Complete (100%): ${parsedForUpdate.totalExistingRows.toLocaleString()} hourly records across ${parsedForUpdate.existingValidDates.length} valid days (${parsedForUpdate.firstDate} → ${parsedForUpdate.latestDate})`,
+          isComplete: true,
+        });
+        showNotification(
+          'success',
+          `Successfully loaded "${file.name}" (100%) with ${parsedForUpdate.totalExistingRows.toLocaleString()} hourly records across ${parsedForUpdate.existingValidDates.length} valid days.`
+        );
       } catch (err: any) {
         setProfileDbUploadStatus({
           isUploading: false,
           pct: 0,
           fileName: file.name,
-          phaseText: `Failed to read section daily profile file: ${err?.message || err}`,
-          error: `Failed to read section daily profile file: ${err?.message || err}`,
+          phaseText: `Failed to parse section daily profile file: ${err?.message || err}`,
+          error: `Failed to parse section daily profile file: ${err?.message || err}`,
         });
         showNotification(
           'error',
@@ -1951,7 +1962,13 @@ export const SectionAnalyzingPage: React.FC<SectionAnalyzingPageProps> = ({
         e.target.value = '';
       }
     };
-    reader.readAsArrayBuffer(file);
+
+    // Read CSV files as text so they stream through our lightweight line scanner instead of SheetJS XLSX.read
+    if (isCsvFile) {
+      reader.readAsText(file);
+    } else {
+      reader.readAsArrayBuffer(file);
+    }
   };
 
   // Handler for Option 2: Update Existing Database File with Missing / Extra Dates up to Selected End Date
@@ -3301,31 +3318,53 @@ export const SectionAnalyzingPage: React.FC<SectionAnalyzingPageProps> = ({
         inMemoryParsedMap.set(pf.fileId, pf);
       }
 
-      const idbLookupList = allPeriodFiles.map((sf) => ({
-        id: sf.fileId,
-        modifiedTime: sf.modifiedTime,
-      }));
-      const cachedParsedMap =
-        idbLookupList.length > 0 ? await getBatchCachedParsedFiles(idbLookupList) : new Map();
-
-      const cachedToIngest: ParsedTeprFile[] = [];
       const filesToFetchRemote: ScannedFileMeta[] = [];
+      let cachedIngestedCount = 0;
 
-      for (const sf of allPeriodFiles) {
-        const memOrIdb = inMemoryParsedMap.get(sf.fileId) || cachedParsedMap.get(sf.fileId);
-        if (memOrIdb) {
-          cachedToIngest.push(memOrIdb);
-        } else if (accessToken) {
-          filesToFetchRemote.push(sf);
+      // Batch IndexedDB cache reads (40 files per batch) and ingest immediately so full ParsedTeprFile
+      // arrays are never retained in RAM all at once (prevents Out of Memory on multi-week updates)
+      const IDB_BATCH_SIZE = 40;
+      for (let bStart = 0; bStart < allPeriodFiles.length; bStart += IDB_BATCH_SIZE) {
+        const batchMeta = allPeriodFiles.slice(bStart, bStart + IDB_BATCH_SIZE);
+        const needIdbLookup: Array<{ id: string; modifiedTime?: string }> = [];
+        const memBatchToIngest: ParsedTeprFile[] = [];
+
+        for (const sf of batchMeta) {
+          const inMem = inMemoryParsedMap.get(sf.fileId);
+          if (inMem) {
+            memBatchToIngest.push(inMem);
+          } else {
+            needIdbLookup.push({ id: sf.fileId, modifiedTime: sf.modifiedTime });
+          }
+        }
+
+        if (memBatchToIngest.length > 0) {
+          ingestParsedFilesIntoMasterSummary(memBatchToIngest);
+          cachedIngestedCount += memBatchToIngest.length;
+        }
+
+        if (needIdbLookup.length > 0) {
+          const batchIdbMap = await getBatchCachedParsedFiles(needIdbLookup);
+          const idbBatchToIngest: ParsedTeprFile[] = [];
+          for (const sf of batchMeta) {
+            if (inMemoryParsedMap.has(sf.fileId)) continue;
+            const cachedPf = batchIdbMap.get(sf.fileId);
+            if (cachedPf) {
+              idbBatchToIngest.push(cachedPf);
+            } else if (accessToken) {
+              filesToFetchRemote.push(sf);
+            }
+          }
+          if (idbBatchToIngest.length > 0) {
+            ingestParsedFilesIntoMasterSummary(idbBatchToIngest);
+            cachedIngestedCount += idbBatchToIngest.length;
+          }
+          batchIdbMap.clear();
         }
       }
 
-      if (cachedToIngest.length > 0) {
-        ingestParsedFilesIntoMasterSummary(cachedToIngest);
-      }
-
-      const totalFilesWork = Math.max(1, cachedToIngest.length + filesToFetchRemote.length);
-      let completedFilesWork = cachedToIngest.length;
+      const totalFilesWork = Math.max(1, cachedIngestedCount + filesToFetchRemote.length);
+      let completedFilesWork = cachedIngestedCount;
 
       setCsvGenModal((prev) => ({
         ...prev,
@@ -3339,12 +3378,12 @@ export const SectionAnalyzingPage: React.FC<SectionAnalyzingPageProps> = ({
 
       if (filesToFetchRemote.length > 0 && accessToken) {
         let cursor = 0;
-        // High-performance steady concurrency (48 workers) calibrated for sustained continuous reading
-        const concurrency = Math.min(48, filesToFetchRemote.length);
+        // Balanced concurrency (16 workers) keeps throughput high while preventing transient heap spikes
+        const concurrency = Math.min(16, filesToFetchRemote.length);
         let lastUiReport = 0;
         const fetchStartMs = performance.now();
         let windowStartMs = fetchStartMs;
-        let windowStartWork = cachedToIngest.length;
+        let windowStartWork = cachedIngestedCount;
         let rollingSpeed = 35.5;
         const failedFiles: ScannedFileMeta[] = [];
 
@@ -3382,7 +3421,7 @@ export const SectionAnalyzingPage: React.FC<SectionAnalyzingPageProps> = ({
               const now = performance.now();
               if (completedFilesWork === totalFilesWork || now - lastUiReport > 80) {
                 lastUiReport = now;
-                const readDone = completedFilesWork - cachedToIngest.length;
+                const readDone = completedFilesWork - cachedIngestedCount;
                 const elapsedFetchSec = Math.max(0.15, (now - fetchStartMs) / 1000);
 
                 // Real-time smoothed rolling speed calculation (Exponential Moving Average)
@@ -3612,7 +3651,8 @@ export const SectionAnalyzingPage: React.FC<SectionAnalyzingPageProps> = ({
 
       // Download file in corresponding format
       if (uploadedProfileDbForUpdate.fileFormat === 'csv') {
-        const csvBlob = new Blob([result.csvText], { type: 'text/csv;charset=utf-8;' });
+        const csvBlob =
+          result.csvBlob || new Blob([result.csvText], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(csvBlob);
         const a = document.createElement('a');
         a.href = url;
@@ -3635,12 +3675,9 @@ export const SectionAnalyzingPage: React.FC<SectionAnalyzingPageProps> = ({
         URL.revokeObjectURL(url);
       }
 
-      // Keep the newly updated profile database in memory so subsequent batch updates preserve all existing + newly added records
-      const updatedProfileForNextRun = parseUploadedSectionDailyProfileDatabase(
-        uploadedProfileDbForUpdate.fileFormat === 'csv' ? result.csvText : result.xlsxBuffer,
-        `${result.filenameBase}.${uploadedProfileDbForUpdate.fileFormat}`
-      );
-      if (updatedProfileForNextRun.totalExistingRows > 0) {
+      // Reuse the already-merged in-memory profile snapshot directly (ZERO re-parsing of the large XLSX/CSV buffer!)
+      const updatedProfileForNextRun = result.updatedProfileDb;
+      if (updatedProfileForNextRun && updatedProfileForNextRun.totalExistingRows > 0) {
         setUploadedProfileDbForUpdate(updatedProfileForNextRun);
         setProfileDbUploadStatus({
           isUploading: false,
@@ -7453,7 +7490,15 @@ export const SectionAnalyzingPage: React.FC<SectionAnalyzingPageProps> = ({
                     onClick={() => {
                       const res = csvGenModal.generatedResult;
                       if (!res) return;
-                      const blob = new Blob([res.xlsxBuffer], {
+                      let buf = res.xlsxBuffer;
+                      if ((!buf || buf.byteLength === 0) && res.updatedProfileDb) {
+                        buf = exportSectionDailyProfileToXlsxBuffer(
+                          res.updatedProfileDb.rowsBySection,
+                          res.updatedProfileDb.columnOrderBySection
+                        );
+                      }
+                      if (!buf || buf.byteLength === 0) return;
+                      const blob = new Blob([buf], {
                         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                       });
                       const url = URL.createObjectURL(blob);
@@ -7480,7 +7525,18 @@ export const SectionAnalyzingPage: React.FC<SectionAnalyzingPageProps> = ({
                     onClick={() => {
                       const res = csvGenModal.generatedResult;
                       if (!res) return;
-                      const blob = new Blob([res.csvText], { type: 'text/csv;charset=utf-8;' });
+                      let blob = res.csvBlob;
+                      if (!blob) {
+                        if (res.csvText) {
+                          blob = new Blob([res.csvText], { type: 'text/csv;charset=utf-8;' });
+                        } else if (res.updatedProfileDb) {
+                          blob = exportSectionDailyProfileToCsvBlob(
+                            res.updatedProfileDb.rowsBySection,
+                            res.updatedProfileDb.columnOrderBySection
+                          );
+                        }
+                      }
+                      if (!blob) return;
                       const url = URL.createObjectURL(blob);
                       const a = document.createElement('a');
                       a.href = url;
@@ -7503,7 +7559,13 @@ export const SectionAnalyzingPage: React.FC<SectionAnalyzingPageProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setCsvGenModal((prev) => ({ ...prev, isOpen: false }))}
+                  onClick={() =>
+                    setCsvGenModal((prev) => ({
+                      ...prev,
+                      isOpen: false,
+                      generatedResult: undefined,
+                    }))
+                  }
                   className="w-full py-2.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-all cursor-pointer"
                 >
                   Done • Close Window
