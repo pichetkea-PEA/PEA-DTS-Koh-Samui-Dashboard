@@ -21,7 +21,15 @@ import {
   FileSpreadsheet
 } from 'lucide-react';
 import { DriveFile, DriveFolder } from './types';
-import { initAuth, googleSignIn, logout, onAccessTokenChange } from './services/firebaseAuth';
+import {
+  initAuth,
+  googleSignIn,
+  logout,
+  onAccessTokenChange,
+  hasPendingAuthRedirect,
+  resolveRedirectSignIn,
+  isInEmbeddedIframe,
+} from './services/firebaseAuth';
 import { 
   fetchFilesInFolder, 
   fetchFileContent, 
@@ -156,6 +164,8 @@ export default function App() {
   const [needsAuth, setNeedsAuth] = useState(true);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [showGameLoadingScreen, setShowGameLoadingScreen] = useState<boolean>(false);
+  const [isAuthPopupBlockedModalOpen, setIsAuthPopupBlockedModalOpen] = useState<boolean>(false);
+  const [popupBlockedContext, setPopupBlockedContext] = useState<'iframe' | 'redirect-incomplete'>('iframe');
 
   // Folder & File selection
   const [permanentFolder, setPermanentFolder] = useState<DriveFolder | null>(() => {
@@ -1065,6 +1075,10 @@ export default function App() {
         setAccessToken(token);
         setNeedsAuth(false);
         setAdminViewMode('internal');
+        setShowPublicChargingScreen(false);
+        setIsInitialPublicSyncComplete(true);
+        setIsRefreshingPublicData(false);
+        setIsAuthPopupBlockedModalOpen(false);
         setShowGameLoadingScreen(true);
         if (permanentFolder && permanentFolder.id !== 'root') {
           setCurrentFolder((prev) => (prev.id === permanentFolder.id ? prev : permanentFolder));
@@ -1075,6 +1089,10 @@ export default function App() {
         setAccessToken(null);
         setNeedsAuth(true);
         setShowGameLoadingScreen(false);
+      },
+      () => {
+        setPopupBlockedContext(isInEmbeddedIframe() ? 'iframe' : 'redirect-incomplete');
+        setIsAuthPopupBlockedModalOpen(true);
       }
     );
 
@@ -1932,13 +1950,15 @@ export default function App() {
 
   const handleLogin = async () => {
     setIsLoggingIn(true);
+    setIsAuthPopupBlockedModalOpen(false);
     try {
-      const result = await googleSignIn();
+      const result = await googleSignIn({ allowRedirectFallback: true });
       if (result) {
         setUser(result.user);
         setAccessToken(result.accessToken);
         setNeedsAuth(false);
         setAdminViewMode('internal');
+        setShowPublicChargingScreen(false);
         setShowGameLoadingScreen(true);
         if (permanentFolder && permanentFolder.id !== 'root') {
           setCurrentFolder(permanentFolder);
@@ -1947,7 +1967,16 @@ export default function App() {
       }
     } catch (err: any) {
       console.error('Sign in failed:', err);
-      showNotification('error', err.message || 'Google authentication was cancelled or failed.');
+      if (err?.isCancelled) {
+        showNotification('error', 'Google sign-in was cancelled.');
+      } else if (err?.isPopupBlocked || err?.code === 'auth/popup-blocked') {
+        setPopupBlockedContext(
+          err?.isEmbeddedIframe || isInEmbeddedIframe() ? 'iframe' : 'redirect-incomplete'
+        );
+        setIsAuthPopupBlockedModalOpen(true);
+      } else {
+        showNotification('error', err?.message || 'Google authentication was cancelled or failed.');
+      }
     } finally {
       setIsLoggingIn(false);
     }
@@ -2511,9 +2540,11 @@ export default function App() {
     }
   }, [isPublicView, isEmbedHeatmap]);
 
-  const [isRefreshingPublicData, setIsRefreshingPublicData] = useState(true);
+  const [isRefreshingPublicData, setIsRefreshingPublicData] = useState(() => !hasPendingAuthRedirect());
   const [refreshProgress, setRefreshProgress] = useState<number>(0);
-  const [showPublicChargingScreen, setShowPublicChargingScreen] = useState<boolean>(() => !isEmbedHeatmap);
+  const [showPublicChargingScreen, setShowPublicChargingScreen] = useState<boolean>(
+    () => !isEmbedHeatmap && !hasPendingAuthRedirect()
+  );
   const [publicSyncStatusText, setPublicSyncStatusText] = useState<string>(
     'Starting full 5-folder Save & Synchronize process to load latest databases...'
   );
@@ -2524,6 +2555,20 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      if (hasPendingAuthRedirect()) {
+        const redirectOutcome = await resolveRedirectSignIn();
+        if (cancelled) return;
+        if (redirectOutcome.accessToken && redirectOutcome.user) {
+          setShowPublicChargingScreen(false);
+          setIsInitialPublicSyncComplete(true);
+          setIsRefreshingPublicData(false);
+          return;
+        }
+        if (!isEmbedHeatmap) {
+          setShowPublicChargingScreen(true);
+        }
+      }
+
       setIsRefreshingPublicData(true);
       setRefreshProgress(0);
       setPublicSyncStatusText(
@@ -3245,6 +3290,60 @@ export default function App() {
           </div>
         )}
       </main>
+    </div>
+  )}
+
+  {/* Admin Sign-In Popup Blocked Helper Modal */}
+  {isAuthPopupBlockedModalOpen && (
+    <div className="fixed inset-0 z-[120] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150">
+      <div className="w-full max-w-md rounded-2xl bg-slate-900 border border-cyan-500/30 shadow-2xl p-5 text-slate-100 space-y-4">
+        <div className="flex items-start gap-3">
+          <div className="p-2 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 shrink-0">
+            <AlertCircle className="w-5 h-5" />
+          </div>
+          <div className="space-y-1">
+            <h3 className="text-sm font-bold text-white">
+              Google Sign-In Popup Was Blocked
+            </h3>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              {popupBlockedContext === 'iframe'
+                ? 'Your browser blocked the sign-in popup inside this embedded preview window. Allow popups for this site and click Retry, or open the app in a full browser tab to sign in.'
+                : 'Your browser blocked the Google Sign-In popup and restricted cross-site redirect storage. Please allow popups for this site in your browser settings and tap Retry Sign-In.'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() => setIsAuthPopupBlockedModalOpen(false)}
+            className="px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-xl border border-slate-700 transition-colors cursor-pointer"
+          >
+            Close
+          </button>
+          {popupBlockedContext === 'iframe' && typeof window !== 'undefined' && (
+            <a
+              href={window.location.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setIsAuthPopupBlockedModalOpen(false)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-950 bg-cyan-400 hover:bg-cyan-300 rounded-xl transition-colors cursor-pointer"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>Open in New Tab</span>
+            </a>
+          )}
+          <button
+            type="button"
+            onClick={handleLogin}
+            disabled={isLoggingIn}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 disabled:opacity-50 rounded-xl transition-colors cursor-pointer"
+          >
+            <HardDrive className="w-3.5 h-3.5" />
+            <span>{isLoggingIn ? 'Signing in...' : 'Retry Sign-In'}</span>
+          </button>
+        </div>
+      </div>
     </div>
   )}
 
