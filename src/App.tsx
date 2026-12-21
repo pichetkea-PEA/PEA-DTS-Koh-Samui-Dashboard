@@ -26,8 +26,6 @@ import {
   googleSignIn,
   logout,
   onAccessTokenChange,
-  hasPendingAuthRedirect,
-  resolveRedirectSignIn,
   isInEmbeddedIframe,
 } from './services/firebaseAuth';
 import { 
@@ -165,7 +163,7 @@ export default function App() {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [showGameLoadingScreen, setShowGameLoadingScreen] = useState<boolean>(false);
   const [isAuthPopupBlockedModalOpen, setIsAuthPopupBlockedModalOpen] = useState<boolean>(false);
-  const [popupBlockedContext, setPopupBlockedContext] = useState<'iframe' | 'redirect-incomplete'>('iframe');
+  const [popupBlockedContext, setPopupBlockedContext] = useState<'iframe' | 'browser'>('browser');
 
   // Folder & File selection
   const [permanentFolder, setPermanentFolder] = useState<DriveFolder | null>(() => {
@@ -1089,10 +1087,6 @@ export default function App() {
         setAccessToken(null);
         setNeedsAuth(true);
         setShowGameLoadingScreen(false);
-      },
-      () => {
-        setPopupBlockedContext(isInEmbeddedIframe() ? 'iframe' : 'redirect-incomplete');
-        setIsAuthPopupBlockedModalOpen(true);
       }
     );
 
@@ -1952,8 +1946,8 @@ export default function App() {
     setIsLoggingIn(true);
     setIsAuthPopupBlockedModalOpen(false);
     try {
-      const result = await googleSignIn({ allowRedirectFallback: true });
-      if (result) {
+      const result = await googleSignIn();
+      if (result && 'accessToken' in result) {
         setUser(result.user);
         setAccessToken(result.accessToken);
         setNeedsAuth(false);
@@ -1964,17 +1958,19 @@ export default function App() {
           setCurrentFolder(permanentFolder);
         }
         showNotification('success', 'Connected to Google Drive successfully!');
+      } else if (result && 'cancelled' in result) {
+        showNotification('error', 'Google sign-in was cancelled.');
       }
     } catch (err: any) {
-      console.error('Sign in failed:', err);
       if (err?.isCancelled) {
         showNotification('error', 'Google sign-in was cancelled.');
       } else if (err?.isPopupBlocked || err?.code === 'auth/popup-blocked') {
         setPopupBlockedContext(
-          err?.isEmbeddedIframe || isInEmbeddedIframe() ? 'iframe' : 'redirect-incomplete'
+          err?.isEmbeddedIframe || isInEmbeddedIframe() ? 'iframe' : 'browser'
         );
         setIsAuthPopupBlockedModalOpen(true);
       } else {
+        console.warn('Sign in interrupted:', err);
         showNotification('error', err?.message || 'Google authentication was cancelled or failed.');
       }
     } finally {
@@ -2540,11 +2536,9 @@ export default function App() {
     }
   }, [isPublicView, isEmbedHeatmap]);
 
-  const [isRefreshingPublicData, setIsRefreshingPublicData] = useState(() => !hasPendingAuthRedirect());
+  const [isRefreshingPublicData, setIsRefreshingPublicData] = useState(true);
   const [refreshProgress, setRefreshProgress] = useState<number>(0);
-  const [showPublicChargingScreen, setShowPublicChargingScreen] = useState<boolean>(
-    () => !isEmbedHeatmap && !hasPendingAuthRedirect()
-  );
+  const [showPublicChargingScreen, setShowPublicChargingScreen] = useState<boolean>(() => !isEmbedHeatmap);
   const [publicSyncStatusText, setPublicSyncStatusText] = useState<string>(
     'Starting full 5-folder Save & Synchronize process to load latest databases...'
   );
@@ -2555,20 +2549,6 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      if (hasPendingAuthRedirect()) {
-        const redirectOutcome = await resolveRedirectSignIn();
-        if (cancelled) return;
-        if (redirectOutcome.accessToken && redirectOutcome.user) {
-          setShowPublicChargingScreen(false);
-          setIsInitialPublicSyncComplete(true);
-          setIsRefreshingPublicData(false);
-          return;
-        }
-        if (!isEmbedHeatmap) {
-          setShowPublicChargingScreen(true);
-        }
-      }
-
       setIsRefreshingPublicData(true);
       setRefreshProgress(0);
       setPublicSyncStatusText(
@@ -3307,8 +3287,8 @@ export default function App() {
             </h3>
             <p className="text-xs text-slate-300 leading-relaxed">
               {popupBlockedContext === 'iframe'
-                ? 'Your browser blocked the sign-in popup inside this embedded preview window. Allow popups for this site and click Retry, or open the app in a full browser tab to sign in.'
-                : 'Your browser blocked the Google Sign-In popup and restricted cross-site redirect storage. Please allow popups for this site in your browser settings and tap Retry Sign-In.'}
+                ? 'Your browser blocked the sign-in popup inside this embedded preview window. Allow popups for this site and click Retry Sign-In, or open the app in a full browser tab.'
+                : 'Your browser blocked the Google Sign-In popup window. Please allow popups for this site in your browser address bar or site settings, then click Retry Sign-In.'}
             </p>
           </div>
         </div>

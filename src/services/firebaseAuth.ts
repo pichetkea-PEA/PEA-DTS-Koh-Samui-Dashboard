@@ -2,8 +2,8 @@ import { initializeApp } from 'firebase/app';
 import {
   getAuth,
   signInWithPopup,
-  signInWithRedirect,
   getRedirectResult,
+  browserPopupRedirectResolver,
   GoogleAuthProvider,
   onAuthStateChanged,
   User,
@@ -14,9 +14,17 @@ import firebaseConfig from '../../firebase-applet-config.json';
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 
-const provider = new GoogleAuthProvider();
-provider.addScope('https://www.googleapis.com/auth/drive.readonly');
-provider.addScope('https://www.googleapis.com/auth/drive.file');
+const createGoogleProvider = (loginHint?: string | null): GoogleAuthProvider => {
+  const googleProvider = new GoogleAuthProvider();
+  googleProvider.addScope('https://www.googleapis.com/auth/drive.readonly');
+  googleProvider.addScope('https://www.googleapis.com/auth/drive.file');
+  if (loginHint) {
+    googleProvider.setCustomParameters({ login_hint: loginHint });
+  } else {
+    googleProvider.setCustomParameters({ prompt: 'select_account' });
+  }
+  return googleProvider;
+};
 
 // Flag to indicate if we are in the middle of a sign-in flow.
 let isSigningIn = false;
@@ -25,10 +33,23 @@ let cachedAccessToken: string | null = null;
 // Google OAuth 2.0 access tokens expire after 3600s (1 hour). Track expiry with a 5-minute safety margin.
 const TOKEN_TTL_MS = 55 * 60 * 1000;
 let tokenExpiresAt = 0;
-let activeRefreshPromise: Promise<{ user: User; accessToken: string } | null> | null = null;
 
-const PENDING_REDIRECT_KEY = 'dts_auth_redirect_pending_ts';
-const PENDING_REDIRECT_TTL_MS = 5 * 60 * 1000;
+export type GoogleSignInResult =
+  | { user: User; accessToken: string }
+  | { cancelled: true }
+  | null;
+
+let activeRefreshPromise: Promise<GoogleSignInResult> | null = null;
+
+// Clean up any stale redirect marker from earlier versions
+const LEGACY_PENDING_REDIRECT_KEY = 'dts_auth_redirect_pending_ts';
+try {
+  if (typeof window !== 'undefined' && window.sessionStorage) {
+    window.sessionStorage.removeItem(LEGACY_PENDING_REDIRECT_KEY);
+  }
+} catch {
+  // ignore
+}
 
 export const isInEmbeddedIframe = (): boolean => {
   try {
@@ -38,85 +59,38 @@ export const isInEmbeddedIframe = (): boolean => {
   }
 };
 
-export const hasPendingAuthRedirect = (): boolean => {
-  try {
-    if (typeof window === 'undefined' || !window.sessionStorage) return false;
-    const raw = window.sessionStorage.getItem(PENDING_REDIRECT_KEY);
-    if (!raw) return false;
-    const ts = Number(raw);
-    if (!Number.isFinite(ts) || Date.now() - ts > PENDING_REDIRECT_TTL_MS) {
-      window.sessionStorage.removeItem(PENDING_REDIRECT_KEY);
-      return false;
-    }
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-export const clearPendingAuthRedirect = (): void => {
-  try {
-    if (typeof window !== 'undefined' && window.sessionStorage) {
-      window.sessionStorage.removeItem(PENDING_REDIRECT_KEY);
-    }
-  } catch {
-    // ignore
-  }
-};
-
-type RedirectResolution = {
-  user: User | null;
-  accessToken: string | null;
-  hadPendingRedirect: boolean;
-  error?: any;
-};
-
-let redirectCheckPromise: Promise<RedirectResolution> | null = null;
-
-export const resolveRedirectSignIn = (): Promise<RedirectResolution> => {
-  if (redirectCheckPromise) {
-    return redirectCheckPromise;
-  }
-  const hadPending = hasPendingAuthRedirect();
-  redirectCheckPromise = (async () => {
+/**
+ * Proactively initializes Firebase Auth's internal gapi + hidden auth iframe on ALL browsers
+ * (Firebase only does this automatically on iOS/Safari, which causes desktop Chrome/Edge to
+ * spend 1–4 seconds loading the auth iframe during the first click and expire browser user
+ * activation, triggering false auth/popup-blocked errors).
+ */
+export const warmUpAuthPopupResolver = (): void => {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const runWarmUp = () => {
+    if (!document.body) return;
     try {
-      await auth.authStateReady();
-      const result = await getRedirectResult(auth);
-      if (result?.user) {
-        clearPendingAuthRedirect();
-        const credential = GoogleAuthProvider.credentialFromResult(result);
-        if (credential?.accessToken) {
-          cachedAccessToken = credential.accessToken;
-          tokenExpiresAt = Date.now() + TOKEN_TTL_MS;
-          notifyTokenListeners(cachedAccessToken, result.user);
-          return {
-            user: result.user,
-            accessToken: cachedAccessToken,
-            hadPendingRedirect: hadPending,
-          };
-        }
+      const authInternal = auth as any;
+      const resolver = authInternal?._popupRedirectResolver;
+      if (resolver && typeof resolver._initialize === 'function') {
+        void Promise.resolve(resolver._initialize(authInternal)).catch(() => {
+          // Safe to ignore; signInWithPopup will retry initialization if needed.
+        });
       }
-      if (hadPending) {
-        clearPendingAuthRedirect();
-      }
-      return {
-        user: null,
-        accessToken: null,
-        hadPendingRedirect: hadPending,
-      };
-    } catch (error: any) {
-      console.error('Redirect sign-in resolution error:', error);
-      clearPendingAuthRedirect();
-      return {
-        user: null,
-        accessToken: null,
-        hadPendingRedirect: hadPending,
-        error,
-      };
+    } catch {
+      // ignore
     }
-  })();
-  return redirectCheckPromise;
+  };
+
+  if (document.body) {
+    runWarmUp();
+  } else {
+    window.addEventListener('DOMContentLoaded', runWarmUp, { once: true });
+  }
 };
+
+// Begin warming up immediately so the hidden auth iframe is ready well before the user clicks ADMIN ACCESS
+warmUpAuthPopupResolver();
 
 type TokenChangeListener = (token: string | null, user: User | null) => void;
 const tokenListeners = new Set<TokenChangeListener>();
@@ -157,41 +131,54 @@ export const markAccessTokenInvalid = (): void => {
   tokenExpiresAt = 0;
 };
 
+let redirectCheckPromise: Promise<void> | null = null;
+const checkAnyRedirectResultSilently = (): Promise<void> => {
+  if (redirectCheckPromise) return redirectCheckPromise;
+  redirectCheckPromise = (async () => {
+    try {
+      const result = await getRedirectResult(auth, browserPopupRedirectResolver);
+      if (result?.user) {
+        const credential = GoogleAuthProvider.credentialFromResult(result);
+        if (credential?.accessToken) {
+          cachedAccessToken = credential.accessToken;
+          tokenExpiresAt = Date.now() + TOKEN_TTL_MS;
+          notifyTokenListeners(cachedAccessToken, result.user);
+        }
+      }
+    } catch {
+      // Ignore redirect check errors silently
+    }
+  })();
+  return redirectCheckPromise;
+};
+
 export const initAuth = (
   onAuthSuccess?: (user: User, token: string) => void,
-  onAuthFailure?: () => void,
-  onAuthRedirectIncomplete?: (error?: any) => void
+  onAuthFailure?: () => void
 ) => {
   let isDisposed = false;
-  let authEventSeq = 0;
 
-  // Warm up Firebase Auth & resolve any returning Google OAuth redirect immediately on load
-  void resolveRedirectSignIn();
+  // Ensure the popup resolver is warmed up once mounted
+  warmUpAuthPopupResolver();
+  void checkAnyRedirectResultSilently();
 
   const unsubscribe = onAuthStateChanged(auth, async (user: User | null) => {
-    const seq = ++authEventSeq;
-    const redirectOutcome = await resolveRedirectSignIn();
-    if (isDisposed || seq !== authEventSeq) return;
+    await checkAnyRedirectResultSilently();
+    if (isDisposed) return;
 
-    const activeUser = user || redirectOutcome.user || auth.currentUser;
+    const activeUser = user || auth.currentUser;
     if (activeUser) {
       const validToken = getLatestAccessTokenSync();
       if (validToken) {
         if (onAuthSuccess) onAuthSuccess(activeUser, validToken);
       } else if (!isSigningIn) {
-        // Token has not been acquired through popup/redirect in this session yet or has expired
+        // Token has not been acquired through popup in this session yet or has expired
         if (onAuthFailure) onAuthFailure();
-        if (redirectOutcome.hadPendingRedirect) {
-          onAuthRedirectIncomplete?.(redirectOutcome.error);
-        }
       }
     } else {
       cachedAccessToken = null;
       tokenExpiresAt = 0;
       if (onAuthFailure) onAuthFailure();
-      if (redirectOutcome.hadPendingRedirect) {
-        onAuthRedirectIncomplete?.(redirectOutcome.error);
-      }
     }
   });
 
@@ -201,30 +188,19 @@ export const initAuth = (
   };
 };
 
-export interface GoogleSignInOptions {
-  allowRedirectFallback?: boolean;
-}
-
-export const googleSignIn = async (
-  options: GoogleSignInOptions = { allowRedirectFallback: true }
-): Promise<{ user: User; accessToken: string } | null> => {
+export const googleSignIn = async (): Promise<GoogleSignInResult> => {
   if (activeRefreshPromise) {
     return activeRefreshPromise;
   }
 
-  const allowRedirectFallback = options.allowRedirectFallback !== false;
+  // Keep everything before signInWithPopup 100% synchronous so browser user-gesture activation stays intact
+  const currentEmail = auth.currentUser?.email;
+  const signInProvider = createGoogleProvider(currentEmail);
 
-  activeRefreshPromise = (async () => {
+  activeRefreshPromise = (async (): Promise<GoogleSignInResult> => {
     try {
       isSigningIn = true;
-      const currentEmail = auth.currentUser?.email;
-      if (currentEmail) {
-        provider.setCustomParameters({ login_hint: currentEmail });
-      } else {
-        provider.setCustomParameters({ prompt: 'select_account' });
-      }
-
-      const result = await signInWithPopup(auth, provider);
+      const result = await signInWithPopup(auth, signInProvider, browserPopupRedirectResolver);
       const credential = GoogleAuthProvider.credentialFromResult(result);
       if (!credential?.accessToken) {
         throw new Error('Failed to obtain Google Drive access token');
@@ -236,27 +212,12 @@ export const googleSignIn = async (
       return { user: result.user, accessToken: cachedAccessToken };
     } catch (error: any) {
       const code = String(error?.code || '');
-      const isPopupBlocked =
-        code === 'auth/popup-blocked' ||
-        code === 'auth/operation-not-supported-in-this-environment';
 
-      if (isPopupBlocked) {
-        if (allowRedirectFallback && !isInEmbeddedIframe()) {
-          // Top-level browser blocked popup (common on mobile Safari/Chrome/Edge or strict popup blockers).
-          // Fall back automatically to full-page redirect login.
-          try {
-            if (typeof window !== 'undefined' && window.sessionStorage) {
-              window.sessionStorage.setItem(PENDING_REDIRECT_KEY, String(Date.now()));
-            }
-          } catch {
-            // ignore
-          }
-          await signInWithRedirect(auth, provider);
-          return null;
-        }
-
+      if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+        // Re-trigger resolver warm-up so a retry click opens the popup immediately
+        warmUpAuthPopupResolver();
         const friendlyErr: any = new Error(
-          'Your browser blocked the Google Sign-In popup window. Allow popups or open the app in a new tab to sign in.'
+          'Your browser blocked the Google Sign-In popup window. Please allow popups for this site and click Retry Sign-In.'
         );
         friendlyErr.code = 'auth/popup-blocked';
         friendlyErr.isPopupBlocked = true;
@@ -265,10 +226,8 @@ export const googleSignIn = async (
       }
 
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        const cancelErr: any = new Error('Google sign-in popup was closed before completing authentication.');
-        cancelErr.code = code;
-        cancelErr.isCancelled = true;
-        throw cancelErr;
+        // User dismissed the popup before completing login; handle cleanly without throwing an error
+        return { cancelled: true };
       }
 
       if (code === 'auth/unauthorized-domain') {
@@ -280,7 +239,7 @@ export const googleSignIn = async (
         throw domainErr;
       }
 
-      console.error('Google Sign-in error:', error);
+      console.warn('Google Sign-in error:', error);
       throw error;
     } finally {
       isSigningIn = false;
@@ -292,8 +251,12 @@ export const googleSignIn = async (
 };
 
 export const refreshGoogleAccessToken = async (): Promise<string | null> => {
-  const res = await googleSignIn({ allowRedirectFallback: false });
-  return res?.accessToken ?? null;
+  try {
+    const res = await googleSignIn();
+    return res && 'accessToken' in res ? res.accessToken : null;
+  } catch {
+    return null;
+  }
 };
 
 export const getAccessToken = async (): Promise<string | null> => {
@@ -301,7 +264,6 @@ export const getAccessToken = async (): Promise<string | null> => {
 };
 
 export const logout = async () => {
-  clearPendingAuthRedirect();
   await signOut(auth);
   cachedAccessToken = null;
   tokenExpiresAt = 0;
